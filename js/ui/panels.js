@@ -114,8 +114,8 @@ IMP.Panels = (function () {
     let html = '';
     if (s.tab === 'year') {
       setHTML(desc, esc(y >= HANDOFF
-        ? `The ledger at ${C.formatDate(t)}: dated sovereignty for every polygon, with the kingdoms and peoples that persisted inside it.`
-        : `The Atlas sketch for ${y}: polities at their approximate peak extent — borders were zones of influence, not lines.`));
+        ? `On ${C.formatDate(t)}, follow who governed each place and the peoples and kingdoms who endured within those changing borders.`
+        : `In ${y}, explore states and communities through approximate historical regions. Influence often reached beyond any drawn boundary.`));
       if (y >= HANDOFF && !q()) html += `<div class="grp-h"><span>Imperial powers</span><span>${fmtNow(t)}</span></div>` + empireRows(s, 'ALL');
       html += polityRows(A.polities.filter(p => A.polityActive(p, t) && match(p.n)), s, false);
       html += routeRows(s.routes ? A.routes.filter(r => A.routeActive(r, t) && match(r.n)) : [], s, false);
@@ -126,17 +126,17 @@ IMP.Panels = (function () {
         esc(ph === 'ALL' ? `All ${Object.keys(E).length} powers of the 1899–1957 ledger. Before 1899 each counts its Atlas-era predecessors on the map.` : IMP.PHASES[ph]));
       html += empireRows(s, ph);
     } else {
-      setHTML(desc, 'Every polity, route, polygon and event in the file. Faded rows are not active at the current date — click one to travel there.');
+      setHTML(desc, 'Browse the full collection. Select a name to travel to its time and place.');
       html += polityRows(A.polities.filter(p => match(p.n)), s, true);
       html += routeRows(A.routes.filter(r => match(r.n)), s, true);
       html += territoryRows(s, true);
       const evs = A.events.filter(ev => match(ev.n));
       if (evs.length) html += `<div class="grp-h"><span>Chronicle of events</span><span>${evs.length}</span></div>` + evs.map(ev =>
-        row({ act: 'time', t: ev.t, nm: ev.n, yrsTxt: C.formatBound(ev.d), cls: 'ev' + (ev.t > t ? ' gone' : '') })).join('');
+        row({ act: 'sel', type: 'event', id: ev.id, nm: ev.n, yrsTxt: C.formatBound(ev.d), cls: 'ev' + (ev.t > t ? ' gone' : '') })).join('');
     }
     setHTML(body, html || '<div class="empty">No matches.</div>');
     $('#btnClear').classList.toggle('hidden', !s.sel && !s.empire);
-    $('#indexTitle').textContent = y >= HANDOFF ? 'Powers, Polities & Polygons' : 'Polities & Powers';
+    $('#indexTitle').textContent = y >= HANDOFF ? 'Peoples & places' : 'Explore the atlas';
   }
 
   /* ---------- DOSSIER ---------- */
@@ -144,19 +144,19 @@ IMP.Panels = (function () {
 
   function overview(s) {
     const t = s.t, y = C.yearOf(t), era = A.eraAt(t), ev = A.lastEventBefore(t);
-    head(`ARCHIVAL BRIEFING // ${fmtNow(t)}`, era.title, era.badge);
+    head(`A WORLD IN MOTION // ${fmtNow(t)}`, era.title, era.badge);
     const ledger = y >= HANDOFF;
-    let h = `<div class="card brass"><div class="lbl-k">HISTORICAL CONTEXT (${esc(era.badge)})</div>
+    let h = `<div class="card brass"><div class="lbl-k">THE STORY SO FAR · ${esc(era.badge)}</div>
       <p>${esc(era.desc || (ev ? `Most recent in the chronicle: ${ev.n} (${C.formatBound(ev.d)}).` : 'The chronicle opens in 800 with Charlemagne’s coronation.'))}</p></div>`;
-    h += `<div class="card ${ledger ? '' : 'dark'}"><div class="lbl-k ${ledger ? '' : 'ivory'}">THE RECORD AT THIS DATE</div>
+    h += `<div class="card ${ledger ? '' : 'dark'}"><div class="lbl-k ${ledger ? '' : 'ivory'}">HOW TO READ THIS MAP</div>
       <p>${ledger
         ? 'The <b>Ledger</b> (1899 → 6 Mar 1957): every country polygon carries a dated chain of rulers, each tagged by the form of rule — colony, protectorate, mandate, occupation, war. Kingdoms and peoples that persisted within those borders are drawn as outlined overlays.'
         : 'The <b>Atlas sketch</b> (800–1898): each polity is drawn at its approximate peak extent. Precolonial borders were zones of tribute and influence, so these shapes are interpretations, not surveys. The precise ledger takes over on 1 Jan 1899.'}</p></div>`;
-    if (ev) h += `<div class="card"><div class="lbl-k ivory">LATEST IN THE CHRONICLE</div><p><span class="meta">${esc(C.formatBound(ev.d))}</span> · ${esc(ev.n)}</p></div>`;
+    if (ev) h += `<div class="card"><div class="lbl-k ivory">A MOMENT FROM THE CHRONICLE</div><p><span class="meta">${esc(C.formatBound(ev.d))}</span> · ${esc(ev.n)}</p></div>`;
     if (ledger) h += `<div><div class="lbl-k ivory">THREE PHASES OF COLONIAL PARTICIPATION</div>
       ${[1, 2, 3].map(p => `<div class="card" style="margin-top:6px"><div class="lbl-k">Phase ${p} · ${Object.values(E).filter(e => e.phase === p).length} powers</div><p style="font-size:11px">${esc(Object.values(E).filter(e => e.phase === p).map(e => e.shortName).join(', '))}</p></div>`).join('')}</div>`;
-    h += `<div class="card amber"><div class="lbl-k amber">THE 6 MARCH 1957 THRESHOLD <button class="chip-btn" data-act="accra">Fly to Accra →</button></div>
-      <p style="font-size:11px">Click any polity, polygon or route on the globe — or any row in the index — for its dossier: rulers, dates, wars, and what it became.</p></div>`;
+    h += `<div class="card amber"><div class="lbl-k amber">A LANDMARK · GHANA, 1957 <button class="chip-btn" data-act="accra">Visit Accra →</button></div>
+      <p style="font-size:11px">Choose a name, place or journey to open its story. Move the timeline to see how the world around it changed.</p></div>`;
     return h;
   }
 
@@ -196,18 +196,33 @@ IMP.Panels = (function () {
     const t = s.t, on = A.routeActive(r, t);
     head(`${(A.RCATN[r.cat] || '').toUpperCase()} // ROUTE`, r.n, on ? 'ACTIVE' : 'INACTIVE');
     const touch = A.polities.filter(p => A.polityActive(p, t) && routeTouches(r, p)).slice(0, 12);
+    const last = r.segs[r.segs.length - 1], end = last[last.length - 1];
+    const destination = (r.destination || r.arrow || '').replace(/^\s*→\s*/, '').trim();
     let h = `<div class="card dark"><div class="lbl-k"><span>${r.s}${r.e > r.s + 5 ? ' – ' + r.e : ''}</span><span class="pill" style="background:${r.color};color:#08090c">${esc((A.RCATN[r.cat] || '').toUpperCase())}</span></div></div>
       <p class="note">${esc(r.note)}</p>`;
+    h += `<div class="card"><div class="lbl-k ivory">ROUTE ENDPOINT</div><p style="margin:4px 0 0"><b>${esc(destination || 'Named destination not recorded')}</b><br><span class="muted">Mapped terminus: ${end[0].toFixed(2)}° longitude, ${end[1].toFixed(2)}° latitude</span></p></div>`;
     if (touch.length) h += `<div><div class="lbl-k ivory">POLITIES ALONG THE WAY (${C.yearOf(t)})</div><div class="chips">${touch.map(p => `<button data-act="sel" data-type="polity" data-id="${p.id}">${esc(p.n)}</button>`).join('')}</div></div>`;
     if (!on) h += `<div class="chips"><button data-act="time" data-t="${C.sampleOfYear(r.s)}">Travel to ${r.s} →</button></div>`;
     h += `<button class="btn-wide" data-act="clear">← Return to Global Overview</button>`;
     return h;
   }
 
+  function eventDossier(ev, s) {
+    const isCurrent = C.yearOf(s.t) === ev.y;
+    head(`${ev.src === 'ledger' ? 'LEDGER' : 'ATLAS'} // CHRONICLE EVENT`, ev.n, C.formatBound(ev.d));
+    let h = `<div class="card dark"><div class="lbl-k"><span>${esc(C.formatBound(ev.d))}</span><span class="pill ${ev.src === 'ledger' ? 'soft' : 'amber'}">CHRONICLE</span></div></div>`;
+    h += `<p class="note">${esc(ev.note || 'A dated moment in the Atlas chronicle.')}</p>`;
+    const linked = (ev.links || []).map(id => A.byId['polity:' + id]).filter(Boolean);
+    if (linked.length) h += `<div><div class="lbl-k ivory">PEOPLES & PLACES IN THIS STORY</div><div class="chips">${linked.map(p => `<button data-act="sel" data-type="polity" data-id="${p.id}">${esc(p.n)}</button>`).join('')}</div></div>`;
+    if (!isCurrent) h += `<div class="chips"><button data-act="time" data-t="${ev.t}">Travel to ${esc(C.formatBound(ev.d))} →</button></div>`;
+    h += `<button class="btn-wide" data-act="clear">← Return to the atlas</button>`;
+    return h;
+  }
+
   function territoryDossier(code, s) {
     const t = s.t, rec = L.records[code], st = L.stateAt(code, t);
     const f = IMP.GlobeView.featByKey(code), name = rec ? rec.name : (f ? f.properties.name : code);
-    head(`TERRITORY INTELLIGENCE // ${code.startsWith('N:') ? 'NO ISO CODE' : 'ISO ' + code}`, name, fmtNow(t));
+    head('A PLACE THROUGH TIME', name, fmtNow(t));
     if (!rec) return `<div class="card"><p>No ledger record for this polygon.</p></div><button class="btn-wide" data-act="clear">← Return to Global Overview</button>`;
     let h = `<div class="card ${st && st.kind === 'war' ? 'war' : 'dark'}"><div class="lbl-k"><span>STATUS ON ${fmtNow(t)}</span>${powerPill(st)}</div>
       <p>${st ? esc(st.role) : (C.yearOf(t) < HANDOFF ? 'The ledger opens on 1 Jan 1899 — before then this ground belongs to the Atlas sketch.' : 'No record at this date.')}</p>
@@ -266,7 +281,7 @@ IMP.Panels = (function () {
 
   function auditDossier() {
     const list = IMP.App.audit || [];
-    head('DATA AUDIT // INTEGRITY OF THE RECORD', 'Audit of the file', `${list.filter(x => x.level === 'error').length} ERR`);
+    head('RECORDS CHECK // ATLAS NOTES', 'Data notes', `${list.filter(x => x.level === 'error').length} ERR`);
     const by = lv => list.filter(x => x.level === lv);
     const sec = (lv, title, cls) => by(lv).length ? `<div><div class="lbl-k ${cls}">${title} (${by(lv).length})</div><ul class="list audit-list">${by(lv).map(x => `<li class="${lv}">${esc(x.msg)}</li>`).join('')}</ul></div>` : '';
     return `<p style="font-size:11px">Checks run on every load: overlapping or inverted spans, unknown powers, gaps inside a record, dead links between the Atlas and the ledger, malformed rings, and polygons with no record.</p>`
@@ -280,6 +295,7 @@ IMP.Panels = (function () {
     if (s.view === 'audit') h = auditDossier();
     else if (s.sel && s.sel.type === 'polity') h = polityDossier(A.byId['polity:' + s.sel.id], s);
     else if (s.sel && s.sel.type === 'route') h = routeDossier(A.byId['route:' + s.sel.id], s);
+    else if (s.sel && s.sel.type === 'event') h = eventDossier(A.byId['event:' + s.sel.id], s);
     else if (s.sel && s.sel.type === 'territory') h = territoryDossier(s.sel.id, s);
     else if (s.empire) h = empireDossier(E[s.empire], s);
     else h = overview(s);

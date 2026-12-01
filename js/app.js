@@ -13,12 +13,12 @@ IMP.App = (function () {
 
   const state = {
     t: C.sampleOfYear(800), sel: null, empire: null, view: null,
-    tab: 'year', phase: 'ALL', query: '', arcs: innerWidth > 760, routes: true, spinning: false, playing: false
+    tab: 'year', phase: 'ALL', query: '', arcs: innerWidth > 760, routes: true, spinning: false, playing: false, mapMode: '3d'
   };
   const app = { state, audit: [] };
 
   /* ---------- scheduling ---------- */
-  let queued = false, lastGlobe = 0, lastPanels = 0, lastEra = null;
+  let queued = false, lastGlobe = 0, lastMap = 0, lastPanels = 0, lastEra = null;
   const diag = { renders: 0, ms: 0 };
   function schedule() {
     if (queued) return;
@@ -31,7 +31,10 @@ IMP.App = (function () {
          ~4 Hz and the globe at ~11 Hz; the final frame always renders both */
       let deferred = false;
       if (!state.playing || a - lastPanels > 250) { lastPanels = a; P.renderIndex(); P.renderDossier(); } else deferred = true;
-      if (!state.playing || a - lastGlobe > 90) { lastGlobe = a; GV.render(); } else deferred = true;
+      if (state.mapMode === '3d') {
+        if (!state.playing || a - lastGlobe > 90) { lastGlobe = a; GV.render(); } else deferred = true;
+      }
+      if (state.mapMode === '2d' && (!state.playing || a - lastMap > 250)) { lastMap = a; IMP.Map2D.render(); }
       if (deferred) setTimeout(schedule, 95);
       diag.renders++; diag.ms = performance.now() - a;
       syncHash();
@@ -78,7 +81,7 @@ IMP.App = (function () {
   function togglePlay(force) {
     state.playing = force !== undefined ? force : !state.playing;
     $('#playIcon').textContent = state.playing ? '⏸' : '▶';
-    $('#playLbl').textContent = state.playing ? 'PAUSE' : 'CHRONO PLAY';
+    $('#playLbl').textContent = state.playing ? 'PAUSE' : 'PLAY THE CHRONICLE';
     cancelAnimationFrame(raf);
     if (state.playing) {
       if (state.t >= MAX - 1e-6) state.t = C.sampleOfYear(800);
@@ -110,6 +113,11 @@ IMP.App = (function () {
       if (!r) { state.sel = null; return schedule(); }
       if (!A.routeActive(r, state.t) && opts.travel !== false) setTime(C.sampleOfYear(Math.min(r.e, r.s + 1)));
       if (opts.fly !== false) GV.flyToBox(r.bbox, 900);
+    } else if (sel.type === 'event') {
+      const ev = A.byId['event:' + sel.id];
+      if (!ev) { state.sel = null; return schedule(); }
+      if (opts.travel !== false) setTime(ev.t);
+      if (opts.fly !== false && ev.lat !== undefined) GV.flyTo(ev.lat, ev.lng, 2.3, 900);
     } else if (sel.type === 'territory') {
       if (C.yearOf(state.t) < HANDOFF && opts.travel !== false) setTime(C.sampleOfYear(HANDOFF));
       if (opts.fly !== false) GV.flyToFeatureKey(sel.id);
@@ -134,16 +142,16 @@ IMP.App = (function () {
     $('#mDate').textContent = fmtUp(t);
     $('#dateReadout').textContent = fmtUp(t);
     $('#liveDot').classList.toggle('sketch', !ledger);
-    $('#mLayer').textContent = ledger ? 'LEDGER · 1:110M' : 'ATLAS SKETCH';
+    $('#mLayer').textContent = ledger ? 'DATED SOVEREIGNTY' : 'HISTORICAL RECONSTRUCTION';
     if (ledger) {
       const tl = L.tally(t);
-      $('#mAK').textContent = 'COLONIAL EMPIRES'; $('#mA').textContent = `${tl.empiresActive} ACTIVE`;
-      $('#mBK').textContent = 'COLONIZED POLYGONS'; $('#mB').textContent = `${tl.colonized} TERRITORIES`;
-      $('#mCK').textContent = 'NEWLY SOVEREIGN'; $('#mC').textContent = `${tl.decolonized} NATIONS`;
+      $('#mAK').textContent = 'PEOPLES & POLITIES'; $('#mA').textContent = `${tl.empiresActive} POWERS`;
+      $('#mBK').textContent = 'PLACES UNDER RULE'; $('#mB').textContent = `${tl.colonized} PLACES`;
+      $('#mCK').textContent = 'NEWLY INDEPENDENT'; $('#mC').textContent = `${tl.decolonized} NATIONS`;
     } else {
-      $('#mAK').textContent = 'POLITIES ON MAP'; $('#mA').textContent = A.polities.filter(p => A.polityActive(p, t)).length;
-      $('#mBK').textContent = 'ROUTES ACTIVE'; $('#mB').textContent = A.routes.filter(r => A.routeActive(r, t)).length;
-      $('#mCK').textContent = 'EVENTS TO DATE'; $('#mC').textContent = A.events.filter(ev => ev.t <= t).length;
+      $('#mAK').textContent = 'PEOPLES & POLITIES'; $('#mA').textContent = A.polities.filter(p => A.polityActive(p, t)).length;
+      $('#mBK').textContent = 'JOURNEYS TO TRACE'; $('#mB').textContent = A.routes.filter(r => A.routeActive(r, t)).length;
+      $('#mCK').textContent = 'CHRONICLE ENTRIES'; $('#mC').textContent = A.events.filter(ev => ev.t <= t).length;
     }
     const era = A.eraAt(t), ev = A.lastEventBefore(t);
     $('#epBadge').textContent = era.badge;
@@ -155,6 +163,9 @@ IMP.App = (function () {
     if (ev) { tick.textContent = `${C.formatBound(ev.d)} · ${ev.n}`; tick.classList.toggle('fresh', t - ev.t < (ev.t < HANDOFF ? 8 : 1.5)); }
     $('#btnArcs').classList.toggle('on', state.arcs);
     $('#btnRoutes').classList.toggle('on', state.routes);
+    document.body.classList.toggle('view-2d', state.mapMode === '2d');
+    $('#btn2d').classList.toggle('on', state.mapMode === '2d'); $('#btn2d').setAttribute('aria-pressed', state.mapMode === '2d');
+    $('#btn3d').classList.toggle('on', state.mapMode === '3d'); $('#btn3d').setAttribute('aria-pressed', state.mapMode === '3d');
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
     const ab = $('#auditBadge'), errs = app.audit.filter(x => x.level === 'error').length, warns = app.audit.filter(x => x.level === 'warn').length;
     ab.textContent = errs ? `AUDIT ✕ ${errs}` : `AUDIT ✓${warns ? ' · ' + warns + ' warn' : ''}`;
@@ -174,7 +185,7 @@ IMP.App = (function () {
       + `<button data-key="end" data-t="${MAX}" class="star">★ 6 Mar 1957: Ghana</button>`;
     bar.querySelectorAll('button').forEach(b => { b.onclick = () => { togglePlay(false); setTime(+b.dataset.t); }; });
     const sel = $('#selTheatre');
-    sel.innerHTML = '<option value="">Theatres…</option>' + A.views.map((v, i) => `<option value="${i}">${P.esc(v.n)}</option>`).join('');
+    sel.innerHTML = '<option value="">Jump to a region…</option>' + A.views.map((v, i) => `<option value="${i}">${P.esc(v.n)}</option>`).join('');
     sel.onchange = () => { if (sel.value !== '') GV.flyToBox(A.views[+sel.value].b, 1100); sel.value = ''; };
   }
 
@@ -184,11 +195,18 @@ IMP.App = (function () {
     slider.addEventListener('input', () => { togglePlay(false); setTime(C.sampleOfYear(+slider.value)); });
     $('#btnPlay').onclick = () => togglePlay();
     $('#btnAccra').onclick = accra;
+    $('#btn2d').onclick = () => { state.mapMode = '2d'; GV.globe.controls().autoRotate = false; state.spinning = false; $('#spinLbl').textContent = 'Globe: still'; schedule(); };
+    $('#btn3d').onclick = () => { state.mapMode = '3d'; schedule(); };
+    $('#mapControls').addEventListener('click', e => {
+      const b = e.target.closest('[data-map-zoom]'); if (!b || state.mapMode !== '3d') return;
+      if (b.dataset.mapZoom === 'fit') GV.flyTo(18, 14, 2.15, 850);
+      else { const pov = GV.globe.pointOfView(); GV.flyTo(pov.lat, pov.lng, Math.max(.52, Math.min(3.5, pov.altitude * (b.dataset.mapZoom === 'in' ? .78 : 1.28))), 350); }
+    });
     $('#btnArcs').onclick = () => { state.arcs = !state.arcs; schedule(); };
     $('#btnRoutes').onclick = () => { state.routes = !state.routes; schedule(); };
     $('#btnSpin').onclick = () => {
       state.spinning = !state.spinning; GV.globe.controls().autoRotate = state.spinning;
-      $('#spinLbl').textContent = state.spinning ? 'Spin: ON' : 'Spin: OFF'; $('#btnSpin').classList.toggle('on', state.spinning);
+      $('#spinLbl').textContent = state.spinning ? 'Globe: turning' : 'Globe: still'; $('#btnSpin').classList.toggle('on', state.spinning);
     };
     $('#btnReset').onclick = () => { clearAll(); GV.flyTo(18, 14, 2.15, 1000); };
     $('#btnClear').onclick = clearAll;
@@ -237,7 +255,7 @@ IMP.App = (function () {
   }
 
   function openPanel(id, toggle) {
-    if (innerWidth > 1100) return;
+    if (!matchMedia('(max-width: 1100px)').matches) return;   // same breakpoint the CSS uses
     const el = document.getElementById(id), other = document.getElementById(id === 'indexPanel' ? 'dossierPanel' : 'indexPanel');
     other.classList.remove('open');
     if (toggle) el.classList.toggle('open'); else el.classList.add('open');
@@ -273,7 +291,7 @@ IMP.App = (function () {
        make every dossier render throw and stall the whole frame */
     if (sel && sel.includes(':')) {
       const i = sel.indexOf(':'), type = sel.slice(0, i), id = decodeURIComponent(sel.slice(i + 1));
-      const ok = type === 'territory' ? !!L.records[id] : (type === 'polity' || type === 'route') && !!A.byId[type + ':' + id];
+      const ok = type === 'territory' ? !!L.records[id] : (type === 'polity' || type === 'route' || type === 'event') && !!A.byId[type + ':' + id];
       if (ok) state.sel = { type, id };
     }
     const emp = h.get('emp');
@@ -281,15 +299,8 @@ IMP.App = (function () {
   }
 
   /* ---------- frontispiece ---------- */
-  function frontis() {
-    const fr = $('#frontis');
-    let seen = false; try { seen = localStorage.getItem('imperium_atlas_seen') === '1'; } catch (e) { }
-    if (seen) { fr.remove(); return; }
-    $('#frEnter').onclick = () => {
-      try { if ($('#frSkip').checked) localStorage.setItem('imperium_atlas_seen', '1'); } catch (e) { }
-      fr.classList.add('gone'); setTimeout(() => fr.remove(), 600);
-    };
-  }
+  function frontis() { /* intro is wired inline in index.html so it works before the libraries load */ }
+
 
   /* ---------- boot ---------- */
   async function boot() {
@@ -305,11 +316,12 @@ IMP.App = (function () {
       world = topojson.feature(topo, topo.objects.countries).features;
     } catch (err) {
       const box = $('#loadErr');
-      box.textContent = 'Could not load the 1:110m country polygons (world-atlas@2.0.2). The console needs a network connection for its base geometry. ' + err;
+      box.textContent = 'The base world map could not be loaded. Connect to the internet and reload to see country outlines. ' + err;
       box.classList.remove('hidden');
       world = [];
     }
     const g = GV.init(document.getElementById('globeViz'), world);
+    IMP.Map2D.init(document.getElementById('mapViz'));
     IMP.Labels.init(document.getElementById('labelLayer'), g);
     app.audit = IMP.Audit(GV.features);
     const errs = app.audit.filter(x => x.level !== 'info');

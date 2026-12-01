@@ -32,12 +32,12 @@ IMP.Labels = (function () {
     if (c.color && (c.cls.startsWith('polity') || c.cls === 'beacon')) e.style.color = tint(c.color);
     return e;
   }
-  /* Lift a polity colour toward parchment so names stay legible on dark land. */
+  /* Keep map labels readable over a bright, illustrated globe. */
   const tintCache = {};
   function tint(hex) {
     if (tintCache[hex]) return tintCache[hex];
     const h = hex.replace('#', ''), n = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
-    const m = n.map(v => Math.round(v + (242 - v) * 0.35));
+    const m = n.map(v => Math.round(v + (36 - v) * 0.22));
     return (tintCache[hex] = `rgb(${m[0]},${m[1]},${m[2]})`);
   }
 

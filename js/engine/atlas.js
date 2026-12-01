@@ -58,14 +58,15 @@ IMP.Atlas = (function () {
     const all = (r.segs || [r.pts]).flat();
     return {
       kind: 'route', id: r.id, n: r.n, cat: r.cat, s: r.s, e: r.e, note: r.note, dash: !!r.dash, arrow: r.arrow,
+      destination: r.destination, destinations: r.destinations,
       color: RCAT_DARK[r.cat] || '#d4af37', segs, bbox: G.bboxOfPoints(all), raw: all
     };
   });
 
   const cities = CITIES.map(c => ({ kind: 'city', n: c.n, lng: c.ll[0], lat: c.ll[1], s: c.s, e: c.e, star: !!c.star, cz: c.cz || 0 }));
 
-  const events = EVENTS.map(ev => ({ y: ev.y, t: C.bound(ev.y, 'start'), d: String(ev.y), n: ev.n, lng: ev.ll && ev.ll[0], lat: ev.ll && ev.ll[1], src: 'atlas' }))
-    .concat(IMP.EVENTS_MODERN.map(ev => ({ y: C.yearOf(C.bound(ev.d, 'start')), t: C.bound(ev.d, 'start'), d: ev.d, n: ev.n, lng: ev.ll[0], lat: ev.ll[1], src: 'ledger' })))
+  const events = EVENTS.map(ev => ({ y: ev.y, t: C.bound(ev.y, 'start'), d: String(ev.y), n: ev.n, lng: ev.ll && ev.ll[0], lat: ev.ll && ev.ll[1], note: ev.note, links: ev.links, src: 'atlas' }))
+    .concat(IMP.EVENTS_MODERN.map(ev => ({ y: C.yearOf(C.bound(ev.d, 'start')), t: C.bound(ev.d, 'start'), d: ev.d, n: ev.n, lng: ev.ll[0], lat: ev.ll[1], note: ev.note, links: ev.links, src: 'ledger' })))
     .sort((a, b) => a.t - b.t);
 
   /* Treaty meridians — Tordesillas (Atlas) and its Pacific twin Zaragoza. */

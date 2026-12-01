@@ -16,7 +16,7 @@ IMP.GlobeView = (function () {
   const HANDOFF = IMP.HANDOFF;
   const PRETORIA = { lat: -25.75, lng: 28.23 };   // 11 Oct 1899: the ledger's first shot
   let globe = null, features = [], featByKey = {};
-  let lastSig = { poly: '', path: '', arc: '', ring: '' };
+  let lastSig = { poly: '', path: '', arc: '', ring: '', point: '' };
   let style = new Map();
   let wave = null;
 
@@ -145,6 +145,15 @@ IMP.GlobeView = (function () {
     return out;
   }
 
+  function buildRouteEndpoints(s) {
+    if (!s.routes) return [];
+    return A.routes.filter(r => A.routeActive(r, s.t)).map(r => {
+      const seg = r.segs[r.segs.length - 1], end = seg[seg.length - 1];
+      const destination = (r.arrow || '').replace(/^\s*→\s*/, '').trim() || `${end[0].toFixed(1)}°, ${end[1].toFixed(1)}°`;
+      return { r, lat: end[1], lng: end[0], destination, color: '#b94f37' };
+    });
+  }
+
   function buildArcs(s) {
     if (!s.arcs) return [];
     const t = s.t, y = C.yearOf(t), out = [];
@@ -182,7 +191,7 @@ IMP.GlobeView = (function () {
       if (ev.lat === undefined) return;
       const win = ev.t < HANDOFF ? 12 : 3.5, age = t - ev.t;
       if (age < 0 || age > win) return;
-      out.push({ lat: ev.lat, lng: ev.lng, color: '#d4af37', maxR: 3.2, speed: 1.4, period: 1600, alpha: 1 - age / win, key: 'ev:' + ev.n });
+      out.push({ lat: ev.lat, lng: ev.lng, color: '#b94f37', maxR: 3.2, speed: 1.4, period: 1600, alpha: 1 - age / win, key: 'ev:' + ev.n });
     });
     if (y >= HANDOFF) IMP.BEACONS.forEach(b => {
       if (y < b.years[0] || y > b.years[1]) return;
@@ -254,6 +263,10 @@ IMP.GlobeView = (function () {
     const rsig = rings.map(r => r.key + Math.round(r.alpha * 10)).join('|');
     if (rsig !== lastSig.ring) { lastSig.ring = rsig; globe.ringsData(rings); }
 
+    const points = buildRouteEndpoints(s);
+    const ptsig = points.map(p => p.r.id).join('|');
+    if (ptsig !== lastSig.point) { lastSig.point = ptsig; globe.pointsData(points); }
+
     IMP.Labels.setCandidates(labelCandidates(s));
   }
 
@@ -315,8 +328,14 @@ IMP.GlobeView = (function () {
   }
 
   /* ---------- camera ---------- */
-  const flyTo = (lat, lng, altitude, ms = 1000) => globe && globe.pointOfView({ lat, lng, altitude }, ms);
-  const flyToBox = (b, ms = 1000) => { const v = G.povForBox(b); flyTo(v.lat, v.lng, v.altitude, ms); };
+  const flyTo = (lat, lng, altitude, ms = 1000) => {
+    if (IMP.App?.state.mapMode === '2d') return IMP.Map2D?.zoomTo(lat, lng, Math.max(1.25, Math.min(6, 2.3 / altitude)));
+    return globe && globe.pointOfView({ lat, lng, altitude }, ms);
+  };
+  const flyToBox = (b, ms = 1000) => {
+    if (IMP.App?.state.mapMode === '2d') return IMP.Map2D?.flyToBox(b);
+    const v = G.povForBox(b); flyTo(v.lat, v.lng, v.altitude, ms);
+  };
   function flyToFeatureKey(key) {
     const rec = L.records[key], f = featByKey[key];
     if (f) flyToBox(G.bboxOfFeature(f), 950);
@@ -338,9 +357,9 @@ IMP.GlobeView = (function () {
 
     globe = Globe({ animateIn: true })(container)
       .width(innerWidth).height(innerHeight)
-      .backgroundColor('#08090c')
-      .showAtmosphere(true).atmosphereColor('#d4af37').atmosphereAltitude(0.16)
-      .globeImageUrl('https://cdn.jsdelivr.net/npm/three-globe@2.31.1/example/img/earth-dark.jpg')
+      .backgroundColor('#e5eee8')
+      .showAtmosphere(true).atmosphereColor('#6b9992').atmosphereAltitude(0.16)
+      .globeImageUrl('https://cdn.jsdelivr.net/npm/three-globe@2.31.1/example/img/earth-blue-marble.jpg')
       .bumpImageUrl('https://cdn.jsdelivr.net/npm/three-globe@2.31.1/example/img/earth-topology.png')
       .polygonsTransitionDuration(450)
       /* fine cap tessellation: long straight borders (Sahara, Canada)
@@ -355,6 +374,11 @@ IMP.GlobeView = (function () {
       .pathLabel(p => p.r ? `<div class="tip"><div class="tip-h"><span>${p.r.s}–${p.r.e}</span><span class="pill grey">${(A.RCATN[p.r.cat] || '').toUpperCase()}</span></div><b>${p.r.n}</b><div class="f">click for the route dossier →</div></div>` : `<div class="tip"><b>${p.m.n}</b><div class="r">Treaty meridian dividing the Iberian claims.</div></div>`)
       .onPathClick(p => { if (!touchOwned() && p && p.r) IMP.App.select({ type: 'route', id: p.r.id }, { fly: false }); })
       .onPathHover(p => { container.style.cursor = p ? 'pointer' : 'grab'; })
+      .pointLat(p => p.lat).pointLng(p => p.lng).pointAltitude(0.014).pointRadius(0.72)
+      .pointColor(p => p.color).pointResolution(8)
+      .pointLabel(p => `<div class="tip"><div class="tip-h"><span>ROUTE DESTINATION</span><span class="pill grey">${(A.RCATN[p.r.cat] || '').toUpperCase()}</span></div><b>${p.destination}</b><div class="f">${p.r.n} · click for route details</div></div>`)
+      .onPointClick(p => { if (!touchOwned() && p && p.r) IMP.App.select({ type: 'route', id: p.r.id }, { fly: true }); })
+      .onPointHover(p => { container.style.cursor = p ? 'pointer' : 'grab'; })
       .arcColor('color').arcDashLength(0.45).arcDashGap(0.2).arcDashAnimateTime(2200).arcStroke(0.5)
       .arcAltitudeAutoScale(0.35).arcLabel('label').arcsTransitionDuration(600)
       .ringColor(d => tt => rgba(d.color, (1 - tt) * d.alpha))
@@ -368,7 +392,7 @@ IMP.GlobeView = (function () {
 
     const controls = globe.controls();
     controls.autoRotate = false; controls.autoRotateSpeed = 0.45;
-    controls.enableDamping = true; controls.dampingFactor = 0.08;
+    controls.enableDamping = true; controls.dampingFactor = 0.12; controls.zoomSpeed = 0.72;
     controls.minDistance = 118; controls.maxDistance = 520;
     globe.pointOfView({ lat: 18, lng: 14, altitude: 2.15 }, 0);
     /* phones report devicePixelRatio 3; drawing at 2 looks the same and
@@ -377,7 +401,7 @@ IMP.GlobeView = (function () {
     installTouchTaps(container);
     /* no hover on phones: a tooltip opened by a tap never gets a "leave" and
        sticks on screen. Taps open the dossier instead, so drop the tooltips. */
-    if (matchMedia('(hover: none)').matches) globe.polygonLabel(() => '').pathLabel(() => '').arcLabel(() => '');
+    if (matchMedia('(hover: none)').matches) globe.polygonLabel(() => '').pathLabel(() => '').arcLabel(() => '').pointLabel(() => '');
     addEventListener('resize', () => globe.width(innerWidth).height(innerHeight));
     return globe;
   }
@@ -446,6 +470,7 @@ IMP.GlobeView = (function () {
 
   return {
     init, render, startWave, flyTo, flyToBox, flyToFeatureKey, zoomK, rgba,
+    mapLayers: () => { const s = IMP.App.state; const polygons = buildPolygons(s); return { polygons, styles: new Map(style), paths: buildPaths(s) }; },
     get globe() { return globe; }, get features() { return features; }, featByKey: k => featByKey[k]
   };
 })();

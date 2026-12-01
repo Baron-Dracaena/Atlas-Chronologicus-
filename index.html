@@ -4,16 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
   <meta name="format-detection" content="telephone=no, date=no" />
-  <title>Atlas Chronologicus v3.0 — 800–1957</title>
+  <title>Atlas Chronologicus · A living historical atlas</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/imperium.css">
+  <link rel="stylesheet" href="css/imperium.css?v=20261201">
 </head>
 <body>
 
   <!-- ===== the globe & its overlays ===== -->
   <div id="globeViz"></div>
+  <div id="mapViz" aria-label="Two-dimensional historical map"></div>
+  <div id="mapControls" class="map-controls" aria-label="Map controls">
+    <button type="button" data-map-zoom="in" aria-label="Zoom in" title="Zoom in">+</button>
+    <button type="button" data-map-zoom="out" aria-label="Zoom out" title="Zoom out">−</button>
+    <button type="button" data-map-zoom="fit" aria-label="Fit map" title="Reset map view">Fit</button>
+  </div>
   <div id="labelLayer" aria-hidden="true"></div>
   <div class="overlay warroom-grid"></div>
   <div class="overlay radial-vignette"></div>
@@ -23,33 +29,37 @@
     <div class="brand">
       <div id="badgeYear" class="badge-year">800</div>
       <div>
-        <div class="kicker">ARCHIVAL GEOPOLITICAL CONSOLE // FILE 800–1957 <span id="liveDot" class="live-dot"></span></div>
-        <h1>ATLAS CHRONOLOGICUS <em>// v3.0 — the world game from Charlemagne to Accra</em></h1>
+        <div class="kicker">A LIVING HISTORICAL ATLAS · 800–1957 <span id="liveDot" class="live-dot"></span></div>
+        <h1>Atlas Chronologicus <em>People, places, journeys &amp; turning points</em></h1>
       </div>
     </div>
 
     <div class="telemetry">
-      <div><div class="t-k">ACTIVE DATE</div><div id="mDate" class="t-v brass">31 DEC 800</div></div>
+      <div><div class="t-k">MOVING THROUGH TIME</div><div id="mDate" class="t-v brass">31 DEC 800</div></div>
       <div class="t-sep"></div>
-      <div><div class="t-k">RECORD</div><div id="mLayer" class="t-v">ATLAS SKETCH</div></div>
+      <div><div class="t-k">MAP SOURCE</div><div id="mLayer" class="t-v">HISTORICAL RECONSTRUCTION</div></div>
       <div class="t-sep"></div>
-      <div><div id="mAK" class="t-k">POLITIES ON MAP</div><div id="mA" class="t-v">--</div></div>
+      <div><div id="mAK" class="t-k">PEOPLES &amp; POLITIES</div><div id="mA" class="t-v">--</div></div>
       <div class="t-sep"></div>
-      <div><div id="mBK" class="t-k">ROUTES ACTIVE</div><div id="mB" class="t-v rose">--</div></div>
+      <div><div id="mBK" class="t-k">JOURNEYS TO TRACE</div><div id="mB" class="t-v rose">--</div></div>
       <div class="t-sep"></div>
-      <div><div id="mCK" class="t-k">EVENTS TO DATE</div><div id="mC" class="t-v amber">--</div></div>
+      <div><div id="mCK" class="t-k">CHRONICLE ENTRIES</div><div id="mC" class="t-v amber">--</div></div>
     </div>
 
     <div class="controls">
+      <div class="view-switch" role="group" aria-label="Map display">
+        <button id="btn3d" type="button" class="on" aria-pressed="true">3D Globe</button>
+        <button id="btn2d" type="button" aria-pressed="false">2D Map</button>
+      </div>
       <button id="btnAccra" class="btn-accra accra-pulse" title="Jump to 6 March 1957 and fly to Accra">
         <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
-        <span>6 MAR 1957: ACCRA</span>
+        <span>GHANA · 6 MARCH 1957</span>
       </button>
-      <select id="selTheatre" class="btn-ghost" title="Fly to a theatre"></select>
-      <button id="btnArcs" class="btn-ghost on" title="Command arcs from each capital to its holdings"><i class="ind"></i><span>Arcs</span></button>
-      <button id="btnRoutes" class="btn-ghost on" title="Routes, voyages & treaty lines"><i class="ind"></i><span>Routes</span></button>
-      <button id="btnSpin" class="btn-ghost" title="Auto-rotate"><span id="spinLbl">Spin: OFF</span></button>
-      <button id="btnReset" class="btn-ghost" title="Reset view & selection">Reset</button>
+      <select id="selTheatre" class="btn-ghost" title="Jump to a region"></select>
+      <button id="btnArcs" class="btn-ghost on" title="Show relationships between capitals and territories"><i class="ind"></i><span>Connections</span></button>
+      <button id="btnRoutes" class="btn-ghost on" title="Show trade routes, voyages and treaty lines"><i class="ind"></i><span>Journeys</span></button>
+      <button id="btnSpin" class="btn-ghost" title="Slowly turn the globe"><span id="spinLbl">Globe: still</span></button>
+      <button id="btnReset" class="btn-ghost" title="Return to the world view">World view</button>
     </div>
   </header>
 
@@ -62,17 +72,17 @@
   <aside id="indexPanel" class="side left tactical-panel">
     <div class="side-head">
       <div>
-        <div class="kicker">INTERNATIONAL ROSTER</div>
-        <h2 id="indexTitle">Polities &amp; Powers</h2>
+        <div class="kicker">BROWSE THE PAST</div>
+        <h2 id="indexTitle">Explore the atlas</h2>
       </div>
       <button id="btnClear" class="chip-btn hidden">Show All</button>
     </div>
     <div class="tabs" role="tablist">
-      <button data-tab="year" class="on">This Year</button>
-      <button data-tab="powers">Powers</button>
-      <button data-tab="all">Full Index</button>
+      <button data-tab="year" class="on">This year</button>
+      <button data-tab="powers">Major powers</button>
+      <button data-tab="all">All entries</button>
     </div>
-    <div class="search-wrap"><input id="search" type="search" placeholder="Search empires, kingdoms, routes, events…" autocomplete="off" spellcheck="false"></div>
+    <div class="search-wrap"><input id="search" type="search" placeholder="Find a place, people, journey or event…" autocomplete="off" spellcheck="false"></div>
     <div id="indexDesc" class="sub-bar"></div>
     <div id="indexBody" class="side-body"></div>
     <div class="side-foot">
@@ -85,8 +95,8 @@
   <aside id="dossierPanel" class="side right tactical-panel">
     <div class="side-head">
       <div>
-        <div id="dSub" class="kicker">STRATEGIC INTELLIGENCE DOSSIER</div>
-        <h2 id="dTitle">Global Overview</h2>
+        <div id="dSub" class="kicker">STORIES &amp; CONTEXT</div>
+        <h2 id="dTitle">A world in motion</h2>
       </div>
       <span id="dBadge" class="badge">CHRONICLE</span>
     </div>
@@ -103,7 +113,7 @@
   <footer id="chrono" class="tactical-panel">
     <div class="chrono-top">
       <div class="chrono-left">
-        <button id="btnPlay" class="btn-play"><span id="playIcon">▶</span><span id="playLbl">CHRONO PLAY</span></button>
+        <button id="btnPlay" class="btn-play"><span id="playIcon">▶</span><span id="playLbl">PLAY THE CHRONICLE</span></button>
         <div class="readout">DATE: <span id="dateReadout">31 DEC 800</span></div>
         <div id="ticker" class="ticker"></div>
       </div>
@@ -121,52 +131,66 @@
   </footer>
 
   <!-- ===== FRONTISPIECE ===== -->
-  <div id="frontis" role="dialog" aria-label="About this console">
+  <div id="frontis" role="dialog" aria-label="About this atlas">
     <div class="fr-frame tactical-panel">
-      <div class="kicker">FILE 800–1957 // ARCHIVAL CONSOLE</div>
-      <h1>ATLAS<br><em>Chronologicus · v3.0</em></h1>
-      <p class="fr-sub">Eleven centuries of empires, kingdoms and routes — sketched where the record is a zone of influence, surveyed where it is a border.</p>
+      <div class="kicker">A LIVING HISTORICAL ATLAS · 800–1957</div>
+      <h1>Atlas<br><em>Chronologicus</em></h1>
+      <p class="fr-sub">A world shaped by many hands. Follow the lives of peoples and kingdoms, trace journeys across land and sea, and meet the moments that changed their course.</p>
       <div class="fr-rule"></div>
       <ul class="fr-how">
-        <li><b>Drag the year</b> — the slider moves time; ← → step a year, Shift ×10, Alt one month.</li>
-        <li><b>Click any polity, polygon or route</b> — its dossier opens on the right.</li>
-        <li><b>800–1898 · the Atlas sketch</b> — hand-drawn peak extents; borders were zones.</li>
-        <li><b>1899 → 6 Mar 1957 · the Ledger</b> — dated sovereignty for every country polygon.</li>
-        <li><b>Space</b> plays; time slows as the record thickens.</li>
+        <li><b>Move through time</b> with the timeline or choose a turning point.</li>
+        <li><b>Open any name or route</b> to discover the people, places and context behind it.</li>
+        <li><b>Switch maps</b> whenever you like: turn the globe or explore a clear 2D map.</li>
+        <li><b>Search the whole atlas</b> for states, journeys, cities and events.</li>
       </ul>
-      <button id="frEnter" class="btn-play">ENTER THE CONSOLE</button>
+      <button id="frEnter" class="btn-play">EXPLORE THE ATLAS</button>
       <label class="fr-skip"><input type="checkbox" id="frSkip"> do not show this again</label>
     </div>
   </div>
+  <script>
+  /* ===== Intro: wired inline so the button works the instant it appears,
+     before the map libraries (≈1.5 MB from the CDN) finish loading ===== */
+  (function () {
+    var fr = document.getElementById('frontis'); if (!fr) return;
+    try { if (localStorage.getItem('imperium_atlas_seen') === '1') { fr.remove(); return; } } catch (e) { }
+    document.getElementById('frEnter').addEventListener('click', function () {
+      try { if (document.getElementById('frSkip').checked) localStorage.setItem('imperium_atlas_seen', '1'); } catch (e) { }
+      fr.classList.add('gone'); setTimeout(function () { fr.remove(); }, 600);
+    });
+  })();
+  </script>
 
   <div id="loadErr" class="load-err hidden"></div>
   <pre id="diag" class="diag hidden" aria-hidden="true"></pre>
 
   <!-- ===== libraries (exact versions) ===== -->
-  <script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/dist/d3-geo.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.32.1/dist/globe.gl.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js" integrity="sha384-VpKMdU+TlpggHFip46tJ/xkFUs8NFBwLqUMo3+3uiu411lU6eUQYsHVU+JFpA5ja" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/dist/d3-geo.min.js" integrity="sha384-VNiKRUXp0MmglFfqDwkfuk+Y78C3WTJShdKSaFwOacLR3UmamxHIJLBTD3BadIXD" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js" integrity="sha384-Ukv1p/xTma6P4/2bY5KzWBw+ydSpXmhCMtyciIQVDJ1RmOxtCYNMF1uXT9T63H67" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.32.1/dist/globe.gl.min.js" integrity="sha384-Ogu8fMaAEFVGoroJtDRBAnT3mZwllthSEo41KzSgNF/Q4p63j5cRFZOMrPCeIQot" crossorigin="anonymous"></script>
 
   <!-- ===== data ===== -->
-  <script src="js/data/atlas.core.js"></script>
-  <script src="js/data/atlas.eurasia.js"></script>
-  <script src="js/data/imperium.empires.js"></script>
-  <script src="js/data/atlas.links.js"></script>
-  <script src="js/data/sovereignty.js"></script>
-  <script src="js/data/events.modern.js"></script>
+  <script src="js/data/atlas.core.js?v=20261201"></script>
+  <script src="js/data/atlas.eurasia.js?v=20261201"></script>
+  <script src="js/data/atlas.european-states.js?v=20261201"></script>
+  <script src="js/data/atlas.americas.js?v=20261201"></script>
+  <script src="js/data/imperium.empires.js?v=20261201"></script>
+  <script src="js/data/atlas.links.js?v=20261201"></script>
+  <script src="js/data/sovereignty.js?v=20261201"></script>
+  <script src="js/data/events.modern.js?v=20261201"></script>
 
   <!-- ===== engine ===== -->
-  <script src="js/engine/chronos.js"></script>
-  <script src="js/engine/geo.js"></script>
-  <script src="js/engine/atlas.js"></script>
-  <script src="js/engine/ledger.js"></script>
-  <script src="js/engine/audit.js"></script>
+  <script src="js/engine/chronos.js?v=20261201"></script>
+  <script src="js/engine/geo.js?v=20261201"></script>
+  <script src="js/engine/atlas.js?v=20261201"></script>
+  <script src="js/engine/ledger.js?v=20261201"></script>
+  <script src="js/engine/audit.js?v=20261201"></script>
 
   <!-- ===== interface ===== -->
-  <script src="js/ui/globe.js"></script>
-  <script src="js/ui/labels.js"></script>
-  <script src="js/ui/panels.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/ui/globe.js?v=20261201"></script>
+  <script src="js/ui/map2d.js?v=20261201"></script>
+  <script src="js/ui/labels.js?v=20261201"></script>
+  <script src="js/ui/panels.js?v=20261201"></script>
+  <script src="js/app.js?v=20261201"></script>
 </body>
 </html>
