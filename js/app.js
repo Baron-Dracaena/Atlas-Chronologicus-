@@ -132,7 +132,11 @@ IMP.App = (function(){
   function wire(){
     $('time').oninput=e=>setTime(C.sampleOfYear(+e.target.value));
     $('year').onchange=e=>{const y=+e.target.value;if(Number.isInteger(y)&&y>=800&&y<=1957)setTime(C.sampleOfYear(y));else e.target.value=C.yearOf(s.t)};
-    $('year').onfocus=e=>e.target.select();$('year').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+    $('year').onfocus=e=>e.target.select();$('year').onkeydown=e=>{
+      if(e.key==='Enter')e.target.blur();
+      const move={ArrowUp:1,ArrowDown:-1}[e.key];
+      if(move){e.preventDefault();const y=Math.min(1957,Math.max(800,C.yearOf(s.t)+move));setTime(C.sampleOfYear(y));e.target.value=y}
+    };
     $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=togglePlay;
     $('moment').onclick=()=>select({type:'event',id:$('moment').dataset.id});
     const position=y=>(y-800)/1157*100+'%';
