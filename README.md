@@ -1,93 +1,123 @@
-> **Local illustrated edition** — Start with the [current guide](ATLAS-GUIDE.md) for the offline build, controls, data coverage and map sources. The notes below document the earlier version.
+# Atlas Chronologicus
 
-# Atlas Chronologicus v3.0
+An interactive world history atlas, from 800 to 6 March 1957. Turn the globe or open the flat map, pick a year, and see the peoples, states, routes and events on record for it.
 
-**Live:** https://baron-dracaena.github.io/Atlas-Chronologicus-/
+**Open it:** https://baron-dracaena.github.io/Atlas-Chronologicus-/
 
-A 3D globe running from 800 to 6 March 1957. Version 3.0 rebuilds the project as one program from two earlier ones:
+Try [1508 on the globe](https://baron-dracaena.github.io/Atlas-Chronologicus-/#t=1508.99&map=3d&at=10,25,1.6) or [1947 on the flat map](https://baron-dracaena.github.io/Atlas-Chronologicus-/#t=1947.99&map=2d).
 
-- **Atlas Chronologicus** (800–1914): about 260 hand-drawn polities, plus routes, cities and a chronicle of events.
-- **The IMPERIUM ledger** (1899–1957): the colonial powers and the dossiers for their territories, worked out border by border.
+## What's in it
 
-### Version history
-
-| Version | What changed |
+| Record | Count |
 |---|---|
-| 1.x | Single-file HTML atlas. Internal builds V1–V7 grew it from a prototype to 282 polities, 44 routes, 94 cities and 127 events. |
-| 2.x | A refactor began toward GeoJSON sources with a Python compile pipeline. It never shipped and was folded into 3.0. |
-| **3.0** | The Atlas and IMPERIUM merged into one modular program: a 3D globe, a dated sovereignty ledger and the 1899 handoff. |
+| Peoples and polities | 329 (259 have a mapped region for at least one year) |
+| Trade routes (including the slave trade) and voyages | 54 |
+| Cities | 120 |
+| Events | 227 |
+| Territories in the 1899–1957 ledger | 176 |
+| Imperial powers | 18 |
 
-## Running it
+There are also six illustrated stories and histories of both poles. The illustrations are contemporary AI-generated interpretations, not historical images.
 
-Open `index.html` in a browser. It also works from `file://`. The libraries, the earth textures and the 1:110m country polygons load from jsDelivr, so the page needs a network connection.
+## Reading the map
 
-You can also serve it locally: `python -m http.server 8766` (the port `launch.json` uses)
+Borders are reconstructions. Treat them as approximate, and open a region to see its source and dates.
 
-## Two records, one clock
+| Period | What you see |
+|---|---|
+| 800–1898 | Dated outlines from Cliopatria where they exist, otherwise the latest earlier snapshot from Historical Basemaps. A snapshot can be decades older than the year shown. |
+| 1899 – 6 March 1957 | A ledger of who held each territory, to the day where known. It is drawn on modern country outlines, which often differ from the borders of the time. |
 
-| Period | Layer | What you see |
-|---|---|---|
-| 800 – 1898 | **Atlas sketch** | Polities drawn at their approximate peak extent. Borders were zones, not lines. |
-| 1 Jan 1899 → 6 Mar 1957 | **Ledger** | Each Natural Earth country polygon has a dated chain of rulers. Kingdoms that lasted inside those borders are drawn as outlined overlays. |
+- **Diamond:** a representative location. No suitable outline was found for that date.
+- **Soft shading:** a generalised region.
+- **Route lines:** schematic, not surveyed tracks.
+- **Relief, rivers, ice and ocean depth:** modern geography, for context only.
 
-**The handoff (1899).** When time crosses into 1899, the precise polygons rise out of Pretoria, where the ledger opens on 11 Oct 1899. They rise behind a ring moving at the same speed. Each Atlas sketch they replace dissolves as the front passes over it. The rules for each polity are in `js/data/atlas.links.js`:
+[Sources and methods](js/basemaps/SOURCES.md) · [Coverage](js/basemaps/COVERAGE.md) · [Data audit](AUDIT_NOTES.md) · [Full guide](ATLAS-GUIDE.md)
 
-- **Superseded**: the polity *is* a ledger state, so its sketch retires.
-- **Nested**: the polity persisted *inside* a ledger polygon (for example Dagbon, Sokoto, Tibet), so it stays as an overlay.
-- **Extended**: Atlas cut everything off at 1914 to limit its scope. For polities that actually lasted longer, this list gives the real end date.
+## Controls
 
-**Time model** (`js/engine/chronos.js`). Time is a decimal year. A data bound can be a year, `YYYY-MM` or `YYYY-MM-DD`, and every range is inclusive. The slider shows each year as of 31 December, so 1947 already shows India independent.
+Drag to move, and scroll or pinch to zoom. Select a region, route or marker to open its record.
+
+| Key | Action |
+|---|---|
+| `/` | Search |
+| `F` | Full map |
+| `0` | Fit the world |
+| `+` / `-` | Zoom |
+| Arrow keys | Move the map (when it has focus) |
+| `?` | Guide |
+| `Esc` | Close or clear the selection |
+
+The link button copies the current view, including the date, position and selection. Saved entries stay in your browser.
+
+## Run it locally
+
+Download the repository and open `index.html`. There is nothing to install or build, and it works offline. Keep the `css` and `js` folders beside it.
+
+To serve it instead:
+
+```bash
+python -m http.server 8766
+```
+
+Then open http://localhost:8766.
 
 ## Layout
 
 ```
-index.html                  shell (IMPERIUM war-room chrome)
-css/imperium.css            the aesthetic: obsidian, brass, Playfair / JetBrains Mono / Inter
+index.html              page shell, guide and script order
+css/                    styles and story illustrations
+js/app.js               state, timeline, playback, keys, share links
 js/data/
-  atlas.core.js             Atlas dataset, verbatim (POLITIES, ROUTES, CITIES, EVENTS, ERAS, VIEWS)
-  atlas.eurasia.js          Atlas Eurasia/Pacific expansion, verbatim
-  atlas.links.js            1899 handoff rules + ledger-era overlays (Manchukuo, Darfur, Spanish Morocco…)
-  imperium.empires.js       18 powers (IMPERIUM's 15 + Ottoman, Austria-Hungary, Qing) with Atlas predecessors
-  sovereignty.js            THE LEDGER: one dated record per 1:110m polygon
-  events.modern.js          chronicle 1899–1957, dated to the day
-js/engine/
-  chronos.js  geo.js  atlas.js (normalizer)  ledger.js (resolver)  audit.js
-js/ui/
-  globe.js (layers, diffed per render)  labels.js (HTML label placement)  panels.js
-js/app.js                   state, timeline, time-dilated playback, keys, deep links
+  atlas.*.js            peoples, polities, routes, cities and events
+  atlas.links.js        how entries carry over into the ledger in 1899
+  sovereignty.js        the 1899–1957 ledger
+  imperium.empires.js   the 18 powers
+  events.modern.js      events from 1899 to 1957
+  termini.js            route end labels
+js/basemaps/            dated outlines, relief, rivers, ice and their sources
+js/engine/              dates, geometry, ledger lookup, data checks
+js/ui/                  globe, flat map, labels, panels, poles
+js/vendor/              bundled libraries and modern outlines
+boundary-audit.cjs      checks map coverage for every year
 ```
 
 ## Editing the record
 
-Add a ledger span:
+Add a span to a territory in `js/data/sovereignty.js`:
 
 ```js
 S('1940-06-22', '1944-08-24', 'GERMANY', 'occupation', 'Armistice of 22 June 1940 …')
 ```
 
-- `power` is either an empire id, or one of `SOVEREIGN`, `POST_EMPIRE` or `OTHER` (use `by:` to name who).
-- `kind` is one of: metropole, integral, colony, protectorate, mandate, trust, condominium, dominion, occupation, sphere, war, independent.
+The order is from, to, power, kind and role. Dates can be a year, `YYYY-MM` or `YYYY-MM-DD`, and both ends are inclusive. The comment at the top of the file lists the accepted values.
 
-Atlas content uses the original Atlas schema, so you add it to the arrays the same way as before.
+Then check your work:
 
-**Audit.** Integrity checks run every time the page loads. They catch overlapping or inverted spans, unknown powers, gaps inside a record, dead links between Atlas and the ledger, and badly wound rings. Click the **AUDIT** badge at the bottom left to read the results. They are also logged to the console.
+```bash
+node boundary-audit.cjs            # check every year from 800 to 1957
+node boundary-audit.cjs --report   # also rebuild the coverage files
+```
 
-## Controls
+Date, shape and link checks also run each time the page loads. Read them under **Explore → Data notes**. Passing them does not verify the history itself.
 
-| Input | Effect |
+## Version history
+
+| Version | What changed |
 |---|---|
-| ← / → | Step one year |
-| Shift + ← / → | Step ten years |
-| Alt + ← / → | Step one month |
-| Space | Play or pause. Play runs about 30 yr/s in 800 and slows to 2.2 yr/s in the ledger era. |
-| ↑ / ↓ | Step through the polities alive this year |
-| Esc | Clear the selection |
-| `/` | Search |
-| `0` | Reset the view |
-| `D` | Health readout: renders, DOM nodes, polygons, labels. These numbers must not keep climbing. |
+| 1.x | Single-file HTML atlas, kept under the `v2-legacy` tag. |
+| 2.x | A Python and GeoJSON rebuild that never shipped. |
+| 3.0 | Merged with IMPERIUM, which added the 1899–1957 ledger. Kept under the `v3.0` tag. |
+| Illustrated edition, December 2026 | New design, flat map, dated regions, polar geography, stories and offline use. |
 
-## Lineage
+## Credits and licences
 
-v3.0 carries forward fixes from the earlier builds: two data corrections (Liberia, Morocco), coordinate sanity checks from the old compiler (now part of the audit), and the old engine's rule against rebuilding unchanged DOM, along with its ↑/↓, `0` and `D` keys. The last single-file build is preserved under the `v2-legacy` tag.
+| Material | Source | Licence |
+|---|---|---|
+| Dated regions (`intervals.js`), adapted | [Cliopatria](https://doi.org/10.1038/s41597-025-04516-9), James S. Bennett and colleagues, Seshat Global History Databank | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Historical snapshots (`europe.js`, `regions.js`), modified | [Historical Basemaps](https://github.com/aourednik/historical-basemaps), Alexandre Ourednik and contributors | [GPLv3](js/basemaps/LICENSE.txt) |
+| Coasts, relief, rivers, ice and ocean depth | [Natural Earth](https://www.naturalearthdata.com/) | Public domain |
+| D3, TopoJSON Client and World Atlas | Bundled in `js/vendor` | See the licence files there |
 
-**Deep links** look like this: `#t=1947.62&sel=territory:356&emp=UK`
+The changes made to each dataset are described in [Sources and methods](js/basemaps/SOURCES.md).
