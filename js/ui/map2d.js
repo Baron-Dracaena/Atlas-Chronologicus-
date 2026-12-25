@@ -1,161 +1,266 @@
-/* 2D map view. It reads the same state and geometry as the globe so the
-   timeline, index, selection and dossier remain in sync across views. */
-window.IMP = window.IMP || {};
-IMP.Map2D = (function () {
-  const NS = 'http://www.w3.org/2000/svg';
-  const A = IMP.Atlas, C = IMP.Chronos;
-  const W = 1440, H = 740;
-  let host, svg, layer, projection, geoPath, tx = 0, ty = 0, scale = 1;
-  let dragging = null;
-
-  const el = (name, attrs = {}) => {
-    const node = document.createElementNS(NS, name);
-    Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
-    return node;
-  };
-  const transform = () => {
-    if (!layer) return;
-    layer.setAttribute('transform', `translate(${tx} ${ty}) scale(${scale})`);
-    layer.querySelectorAll('[data-fixed-scale]').forEach(node => node.setAttribute('transform', `translate(${node.dataset.x} ${node.dataset.y}) scale(${1 / scale})`));
-  };
-  const applyZoom = (next, px = W / 2, py = H / 2) => {
-    const k = Math.max(.8, Math.min(8, next));
-    tx = px - (px - tx) * k / scale;
-    ty = py - (py - ty) * k / scale;
-    scale = k; transform();
-  };
-  const colorFor = p => p.color || '#d4af37';
-
-  function init(container) {
-    host = container;
-    svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Historical map of the world' });
-    const defs = el('defs'), pattern = el('pattern', { id: 'mapGrid', width: 48, height: 48, patternUnits: 'userSpaceOnUse' });
-    pattern.append(el('path', { d: 'M 48 0 L 0 0 0 48', fill: 'none', stroke: 'rgba(131,103,68,.09)', 'stroke-width': '.7' }));
-    defs.append(pattern); svg.append(defs);
-    svg.append(el('rect', { width: W, height: H, fill: '#e9e3d6' }));
-    svg.append(el('rect', { width: W, height: H, fill: 'url(#mapGrid)' }));
-    projection = d3.geoEqualEarth().fitExtent([[24, 18], [W - 24, H - 18]], { type: 'Sphere' });
-    geoPath = d3.geoPath(projection);
-    layer = el('g', { class: 'map-world' }); svg.append(layer);
-    host.replaceChildren(svg);
-
-    svg.addEventListener('wheel', e => {
-      e.preventDefault(); const p = localPoint(e); applyZoom(scale * (e.deltaY < 0 ? 1.16 : 1 / 1.16), p[0], p[1]);
-    }, { passive: false });
-    svg.addEventListener('pointerdown', e => {
-      if (e.target.closest('[data-map-kind]')) return;
-      dragging = { p: localPoint(e), x: tx, y: ty };
-      svg.setPointerCapture(e.pointerId); svg.classList.add('dragging');
-    });
-    svg.addEventListener('pointermove', e => {
-      if (!dragging) return;
-      const p = localPoint(e); tx = dragging.x + p[0] - dragging.p[0]; ty = dragging.y + p[1] - dragging.p[1]; transform();
-    });
-    const end = () => { dragging = null; svg.classList.remove('dragging'); };
-    svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
-    document.getElementById('mapControls').addEventListener('click', e => {
-      const b = e.target.closest('[data-map-zoom]');
-      if (!b || IMP.App?.state.mapMode !== '2d') return;
-      if (b.dataset.mapZoom === 'fit') fit();
-      else applyZoom(scale * (b.dataset.mapZoom === 'in' ? 1.35 : 1 / 1.35));
-    });
-    fit();
+/* Orthographic sphere and Equal Earth share a geographic camera, layers and hit targets. */
+IMP.Map2D = (function(){
+  const A=IMP.Atlas, G=IMP.GlobeView, L=IMP.Ledger;
+  const sphere={type:'Sphere'}, grid=d3.geoGraticule().step([15,15])();
+  const clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
+  let canvas,ctx,tip,projection,base,w,h,dpr,s,dirty=false,frame=0,last=0,hits=[],landPath;
+  let camera={lon:10,lat:17,z:1};
+  const pointers=new Map();
+  const coords=e=>{const box=canvas.getBoundingClientRect();return [e.clientX-box.left,e.clientY-box.top]};
+  const flat=()=>s.mapMode==='2d';
+  function locate(lon,lat,z){
+    if(![lon,lat,z].every(Number.isFinite))return;
+    camera={lon:((lon+540)%360+360)%360-180,lat:clamp(lat,-90,90),z:clamp(z,.78,18)};
+    render();
   }
-  function localPoint(e) {
-    const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
-    const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y];
+  function reset(){locate(flat()?0:10,flat()?0:17,1)}
+  function focus(item){
+    if(!item)return;
+    if(item.kind==='city'||item.kind==='event')return locate(item.lng,item.lat,flat()?6:3.4);
+    const ref=item.kind==='polity'&&G.reference(item,s.t);
+    if(ref?.point)return locate(...ref.center,flat()?6:3.8);
+    const box=ref?.feature?IMP.Geo.bboxOfFeature(ref.feature):item.bbox||IMP.Geo.bboxOfFeature(item);
+    fitBox(box);
   }
-  function fit() { tx = 0; ty = 0; scale = 1; transform(); }
-  function zoomTo(lat, lng, factor = 2.25) {
-    const p = projection([lng, lat]); if (!p) return;
-    tx = W / 2 - p[0] * factor; ty = H / 2 - p[1] * factor; scale = factor; transform();
+  function fitBox([x,y,X,Y]){
+    if(X-x>=350)return reset();
+    const mid=(y+Y)/2;
+    const width=Math.abs(X-x)*(flat()?1:Math.max(.35,Math.cos(mid*Math.PI/180)));
+    const span=Math.max(6,width*Math.min(1,h/w),Math.abs(Y-y)*Math.min(1,w/h));
+    if(flat()){
+      const fit=d3.geoEqualEarth().fitExtent([[14,36],[w-14,h-36]],sphere).rotate([-(x+X)/2,0]);
+      const wide=Math.abs(fit([X,y])[0]-fit([x,y])[0]), high=Math.abs(fit([x,Y])[1]-fit([x,y])[1]);
+      return locate((x+X)/2,mid,clamp(Math.min(.77*w/wide,.69*h/high),1,14));
+    }
+    locate((X+x)/2,mid,clamp(83/span,1,9));
   }
-  function flyToBox(box) {
-    let [x0, y0, x1, y1] = box;
-    if (x1 < x0) x1 += 360;
-    const pts = [[x0, y0], [x0, y1], [x1, y0], [x1, y1]].map(p => projection(p));
-    if (pts.some(p => !p || !isFinite(p[0]) || !isFinite(p[1]))) return;
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    const bw = Math.max(1, Math.max(...xs) - Math.min(...xs)), bh = Math.max(1, Math.max(...ys) - Math.min(...ys));
-    const k = Math.max(.8, Math.min(8, Math.min(W * .62 / bw, H * .62 / bh)));
-    tx = W / 2 - (Math.min(...xs) + Math.max(...xs)) / 2 * k;
-    ty = H / 2 - (Math.min(...ys) + Math.max(...ys)) / 2 * k;
-    scale = k; transform();
+  function render(){
+    dirty=true;
+    if(!frame) frame=requestAnimationFrame(draw);
   }
-
-  function mapFeature(f, type, data, attrs = {}) {
-    const d = geoPath(f);
-    if (!d) return;
-    const path = el('path', { d, ...attrs, 'data-map-kind': type, 'data-map-id': data.id || data.__ref?.id || '' });
-    const title = el('title'); title.textContent = data.n || data.__ref?.n || data.properties?.name || ''; path.append(title);
-    path.addEventListener('click', e => {
-      e.stopPropagation();
-      if (type === 'polity') IMP.App.select({ type: 'polity', id: data.__ref.id }, { fly: true });
-      else if (type === 'territory') IMP.App.select({ type: 'territory', id: data.__key }, { fly: true });
-    });
-    layer.append(path);
-  }
-  function routeLine(points) {
-    return geoPath({ type: 'LineString', coordinates: points });
-  }
-  function render() {
-    if (!layer || !IMP.App) return;
-    const s = IMP.App.state, t = s.t;
-    layer.replaceChildren();
-    layer.append(el('path', { d: geoPath({ type: 'Sphere' }), fill: '#dcebe7', stroke: '#829d98', 'stroke-width': '1.2' }));
-    // Neutral geographic context stays visible in every era; historical fills sit above it.
-    IMP.GlobeView.features.forEach(f => mapFeature(f, 'base', f, { fill: '#f2eddf', stroke: '#c7bda8', 'stroke-width': '.55' }));
-    const snapshot = IMP.GlobeView.mapLayers();
-    snapshot.polygons.forEach(f => {
-      const st = snapshot.styles.get(f);
-      if (!st) return;
-      mapFeature(f, f.__kind === 'ledger' ? 'territory' : 'polity', f,
-        { fill: st.cap, stroke: st.stroke, 'stroke-width': f.__ref ? '1.15' : '.9', 'vector-effect': 'non-scaling-stroke', opacity: '.96' });
-    });
-    if (s.routes) {
-      const routes = snapshot.paths;
-      routes.forEach(p => {
-        if (p.r) {
-          const d = routeLine(p.seg); if (!d) return;
-          const alpha = p.ghost ? .25 : p.dimmed ? .25 : .92;
-          const path = el('path', { d, class: 'map-route' + (p.sel ? ' selected' : ''), stroke: colorFor(p.r), opacity: alpha,
-            'stroke-dasharray': p.r.cat === 'slave' ? '5 4' : p.ghost ? '3 5' : '', 'data-map-kind': 'route', 'data-map-id': p.r.id });
-          const title = el('title'); title.textContent = `${p.r.n} · ${p.r.s}–${p.r.e}`; path.append(title);
-          path.addEventListener('click', e => { e.stopPropagation(); IMP.App.select({ type: 'route', id: p.r.id }, { fly: true }); });
-          layer.append(path);
-          // Multi-leg routes have a terminus on every leg; label only named
-          // destinations, never substitute raw coordinates for place names.
-          endpoint(p.r, Number(p.key.split(':').pop()));
-        } else if (p.m) {
-          const d = routeLine(p.seg); if (d) layer.append(el('path', { d, class: 'map-meridian' }));
+  function draw(now){
+    frame=0;
+    if(s.spinning&&!flat()&&!pointers.size){
+      camera.lon=(camera.lon+Math.min(60,now-last)*.0025+540)%360-180;render();
+    }
+    last=now;
+    if(!dirty||!w||!h)return;
+    dirty=false; hits=[];
+    const {lon,lat,z}=camera, cx=w/2,cy=h/2+3, d=Math.min(w,h);
+    const isFlat=flat(), R=Math.max(30,Math.min(w*.455,h*.418))*z;
+    if(isFlat){
+      base=d3.geoEqualEarth().fitExtent([[14,36],[w-14,h-36]],sphere);
+      base.scale(base.scale()*z).rotate([-lon,0]).translate([cx,cy]);
+      const py=base([lon,lat])[1];
+      // Keep the edge of the flat map near the viewport edge at high latitudes.
+      const inset=Math.min(44,h*.09),top=base([lon,90])[1],bottom=base([lon,-90])[1];
+      const direction=cy-py;
+      const offset=direction>0?Math.min(direction,Math.max(0,inset-top)):Math.max(direction,Math.min(0,h-inset-bottom));
+      base.translate([cx,cy+offset]);
+    }else base=d3.geoOrthographic().rotate([-lon,-lat]).translate([cx,cy]).scale(R);
+    projection=base.precision(.35).clipExtent([[0,0],[w,h]]);
+    const shape=geo=>{const p=new Path2D();d3.geoPath(projection,p)(geo);return p};
+    const visible=ll=>isFlat||d3.geoDistance(ll,[lon,lat])<1.53;
+    const stroke=(path,color,width=1,dash=[])=>{
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke(path);ctx.setLineDash([]);
+    };
+    const paint=(path,color)=>{ctx.fillStyle=color;ctx.fill(path)};
+    const circle=(x,y,r)=>{const p=new Path2D();p.arc(x,y,r,0,2*Math.PI);return p};
+    const names=[];
+    function label(ll,text,item,priority,point=false,light=false){
+      if(!visible(ll))return;
+      if(!isFlat&&priority<90&&z<=1.08&&d3.geoDistance(ll,[lon,lat])>1.02)return;
+      const [x,y]=projection(ll);names.push({x,y,text,item,priority,point,light});
+    }
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.lineJoin='round';ctx.lineCap='round';
+    if(!isFlat&&R<d*.58){
+      stroke(circle(cx,cy,R+9),'#54685480');
+      stroke(circle(cx,cy,R+15),'#82714b9c',5,[.7,5]);
+      stroke(circle(cx,cy,R+21),'#83734b66');
+      stroke(circle(cx,cy,R+42),'#83734b30');
+    }
+    const disc=shape(sphere);
+    ctx.save();ctx.shadowColor='#193c394d';ctx.shadowBlur=28*dpr;ctx.shadowOffsetY=13*dpr;
+    paint(disc,'#295955');ctx.restore();
+    ctx.save();ctx.clip(disc);
+    const ocean=ctx.createLinearGradient(0,0,w,h);
+    ocean.addColorStop(0,'#78b4ad');ocean.addColorStop(.54,'#40848a');ocean.addColorStop(1,'#185664');
+    paint(disc,ocean);
+    if(s.terrain&&!pointers.size&&!s.spinning){
+      paint(shape(ATLAS_PHYSICAL.slope),'#11516530');
+      paint(shape(ATLAS_PHYSICAL.deep),'#052e4936');
+    }
+    landPath=shape(z>=1.55&&!s.spinning?G.detailedLand:G.land);
+    stroke(landPath,'#e8f5d426',11);stroke(landPath,'#f9f6d748',5);
+    paint(landPath,'#ecdab2');stroke(landPath,'#665935',.9);
+    if(s.terrain){
+      ctx.save();ctx.clip(landPath);
+      paint(shape(ATLAS_PHYSICAL.ice),'#e7f3f3');
+      ctx.restore();
+      const shelf=shape(ATLAS_PHYSICAL.shelves);
+      paint(shelf,'#bfdee6');stroke(shelf,'#5d95a699',.7);
+    }
+    if(s.grid)stroke(shape(grid),'#f8f3d84d',.65);
+    const selected=p=>s.sel?.id===p.id&&s.sel.type===p.kind;
+    const regions=A.polities.filter(p=>A.polityActive(p,s.t)).map(item=>({item,ref:G.reference(item,s.t)}));
+    const markers=[];
+    const areaOf=o=>o.ref?.area??o.item.area;
+    if(s.areas){
+      ctx.save();ctx.clip(landPath);
+      if(s.t>=IMP.HANDOFF) for(const f of G.features){
+        const st=L.stateAt(f.__key,s.t);if(!st)continue;
+        const p=shape(f),emp=IMP.EMPIRES[st.power],sel=s.sel?.type==='territory'&&s.sel.id===f.__key;
+        ctx.globalAlpha=s.empire&&s.empire!==st.power? .13 : .64;
+        paint(p,st.special==='ghana'||L.isDecolonized(st)?'#f3ab1d':emp?.color||'#afa68a');ctx.globalAlpha=1;
+        stroke(p,sel?'#851f10':'#67563b99',sel?2.6:.65);
+        const record=L.records[f.__key];
+        if((sel||z>1.9) && record.lat!=null) label([record.lng,record.lat],record.name,{kind:'territory',id:f.__key,n:record.name},sel?101:27);
+        hits.push({path:p,item:{kind:'territory',id:f.__key,n:L.records[f.__key].name}});
+      }
+      for(const {item,ref} of regions.sort((a,b)=>Number(selected(a.item))-Number(selected(b.item))||areaOf(b)-areaOf(a))){
+        if(ref?.point){
+          markers.push({item,ll:ref.center});
+          continue;
         }
-      });
+        const p=shape(ref.display),sel=selected(item),dim=s.empire?item.power!==s.empire:s.sel?.type==='polity'&&!sel;
+        ctx.globalAlpha=dim? .11:sel? .85:ref.soft? .57:.53;
+        if(ref.soft){
+          const width=clamp(projection.scale()*Math.sqrt(ref.area)*.11,2,15);
+          ctx.save();ctx.filter='blur('+width*dpr+'px)';paint(p,ref.color);ctx.restore();
+        }else{
+          paint(p,ref.color);ctx.globalAlpha=dim? .32:1;
+          stroke(p,sel?'#792a19':'#50362199',sel?2.3:.85,item.peoples?[3,3]:[]);
+        }
+        ctx.globalAlpha=1;hits.push({path:p,item});
+        if(!dim&&(sel||Math.sqrt(ref?.area||item.area)*projection.scale()>18)){
+          const ll=ref.center;
+          label(ll,ref.name||G.shortName(item,s.t),item,sel?100:30+Math.min(30,ref.area*250));
+        }
+      }
+      ctx.restore();
     }
-    if (scale > 1.75) {
-      A.polities.forEach(p => {
-        if (!A.polityActive(p, t)) return;
-        const pt = projection([p.lbl.lng, p.lbl.lat]); if (!pt) return;
-        const g = el('g', { class: 'map-label' + (s.sel?.type === 'polity' && s.sel.id === p.id ? ' selected' : ''), 'data-fixed-scale': '1', 'data-x': pt[0], 'data-y': pt[1] });
-        const text = el('text', { 'text-anchor': 'middle', fill: colorFor(p), 'font-size': '10', 'font-family': 'Inter, sans-serif' }); text.textContent = p.n;
-        g.append(el('circle', { r: 2.2, fill: colorFor(p), opacity: '.9' }), text);
-        text.setAttribute('y', '-6'); g.dataset.mapKind = 'polity'; g.dataset.mapId = p.id;
-        g.addEventListener('click', e => { e.stopPropagation(); IMP.App.select({ type: 'polity', id: p.id }, { fly: true }); });
-        layer.append(g);
-      });
+    if(s.terrain) IMP.Terrain.draw(ctx,projection,landPath,w,h,[w,h,lon,lat,z,isFlat].join('/'),s.spinning||pointers.size>0);
+    if(!isFlat){
+      const shade=ctx.createRadialGradient(cx-R*.25,cy-R*.32,R*.14,cx,cy,R);
+      shade.addColorStop(0,'#fffbd315');shade.addColorStop(.75,'#362c1a03');shade.addColorStop(.94,'#092a3025');shade.addColorStop(1,'#092e385e');paint(disc,shade);
     }
-    transform();
+    const line=points=>shape({type:'LineString',coordinates:points});
+    for(const a of G.buildArcs(s))stroke(line([[a.startLng,a.startLat],[a.endLng,a.endLat]]),'#69364699',1.5,[3,4]);
+    const dots=[];
+    for(const {item,ll} of markers){
+      if(s.empire&&item.power!==s.empire)continue;
+      if(!visible(ll))continue;
+      const [x,y]=projection(ll),sel=selected(item),size=sel?7:z>=1.45?4.5:3.5;
+      if(x<0||y<0||x>w||y>h)continue;
+      const diamond=new Path2D();
+      diamond.moveTo(x,y-size);diamond.lineTo(x+size,y);diamond.lineTo(x,y+size);diamond.lineTo(x-size,y);diamond.closePath();
+      paint(diamond,sel?'#a13921':'#263e55');stroke(diamond,'#fff8dc',1.4);
+      hits.push({x,y,item,dot:true});
+      if(sel||z>=1.2||item.area>.008)label(ll,G.shortName(item,s.t),item,sel?100:20+Math.min(9,item.area*500),true);
+    }
+    function dot(ll,item,text,priority,color){
+      if(!visible(ll))return;
+      const [x,y]=projection(ll);if(x<0||y<0||x>w||y>h)return;
+      dots.push({x,y,item,text,priority,color});
+      if(priority>=40||z>1.75||item.kind==="route")label(ll,text,item,priority,true);
+    }
+    if(s.routes){
+      for(const m of A.meridians)if(s.t>=m.s&&s.t<m.e+1){
+        stroke(line([[m.lon,-74],[m.lon,74]]),'#efe0b5',1,[2,5]);label([m.lon,-18],m.n,null,15,false,true);
+      }
+      for(const item of A.routes.filter(r=>A.routeActive(r,s.t)).sort((a,b)=>Number(selected(a))-Number(selected(b)))){
+        const sel=selected(item);
+        ctx.globalAlpha=s.sel?.type==='route'&&!sel? .32:1;
+        for(const seg of item.segs){
+          const p=line(seg);stroke(p,'#ffefc3c9',sel?5:2.6);stroke(p,sel?'#902817':item.color,sel?2.7:1.45,item.dash?[4,4]:[]);
+          hits.push({line:p,item});
+        }
+        ctx.globalAlpha=1;
+        for(const e of item.ends)dot(e.ll,item,e.name,sel?110:22,'#97381e');
+      }
+    }
+    if(s.cities)for(const c of A.cities)if(A.cityActive(c,s.t))dot([c.lng,c.lat],c,c.n,selected(c)?98:12,'#163d39');
+    const chosen=s.sel&&A.byId[s.sel.type+':'+s.sel.id];
+    if(chosen&&['event','city'].includes(chosen.kind)&&Number.isFinite(chosen.lat))dot([chosen.lng,chosen.lat],chosen,chosen.n,105,'#992017');
+    for(const d of dots.sort((a,b)=>a.priority-b.priority)){
+      const p=circle(d.x,d.y,d.priority>=90?5.8:d.priority===12?2.4:3.8);
+      paint(p,d.color);stroke(p,'#fffae4',1.6);
+      if(d.priority>=90)stroke(circle(d.x,d.y,10),'#882100',1.5);
+      hits.push({...d,dot:true});
+    }
+    ctx.restore();
+    IMP.Poles.draw({ctx,camera,flat:isFlat,projection,visible,label,hits,circle,paint,stroke,labels:s.labels});
+    if(z<=1.02)stroke(disc,'#274d46',1.3);
+    if(s.labels)IMP.Labels(ctx,w,h,names,hits,isFlat?null:{cx,cy,R});
   }
-  function endpoint(r, index) {
-    const segment = r.segs[index] || r.pts, point = segment[segment.length - 1], xy = projection(point);
-    if (!xy) return;
-    const label = (r.destinations?.[index] || (!r.segs || r.segs.length === 1 ? r.destination : '') || '').replace(/^\s*→\s*/, '').trim();
-    const g = el('g', { class: 'route-endpoint', 'data-fixed-scale': '1', 'data-x': xy[0], 'data-y': xy[1], 'data-map-kind': 'route', 'data-map-id': r.id });
-    g.append(el('circle', { r: 4.1, class: 'endpoint-dot' }));
-    if (label) { const txt = el('text', { x: 8, y: -8 }); txt.textContent = label; g.append(txt); }
-    const title = el('title'); title.textContent = label ? `${r.n} · destination: ${label}` : `${r.n} · endpoint shown approximately; destination not recorded`; g.append(title);
-    g.setAttribute('aria-label', title.textContent);
-    g.addEventListener('click', e => { e.stopPropagation(); IMP.App.select({ type: 'route', id: r.id }, { fly: true }); });
-    layer.append(g);
+  function pick([x,y]){
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.lineWidth=10;
+    const found=hits.findLast(o=>o.dot&&Math.hypot(x-o.x,y-o.y)<6) || hits.findLast(o=>o.rect?x>=o.rect[0]&&y>=o.rect[1]&&x<=o.rect[2]&&y<=o.rect[3]:
+      o.dot?Math.hypot(x-o.x,y-o.y)<10:o.line?ctx.isPointInStroke(o.line,x,y):
+      ctx.isPointInPath(landPath,x,y)&&ctx.isPointInPath(o.path,x,y));
+    ctx.restore(); return found;
   }
-  return { init, render, fit, applyZoom, zoomTo, flyToBox, get scale() { return scale; } };
+  function zoom(factor,at=[w/2,h/2]){
+    if(!projection)return;
+    const target=clamp(camera.z*factor,.78,18), point=projection.invert(at);
+    if(!point?.every(Number.isFinite))return locate(camera.lon,camera.lat,target);
+    const f=1-camera.z/target;
+    locate(camera.lon+((point[0]-camera.lon+540)%360-180)*f,camera.lat+(point[1]-camera.lat)*f,target);
+  }
+  function pan(x,y){
+    const k=57.29578/projection.scale();
+    locate(camera.lon-x*k/(flat()? .87:Math.max(.35,Math.cos(camera.lat*Math.PI/180))),camera.lat+y*k,camera.z);
+  }
+  function init(el,state){
+    canvas=el;s=state;ctx=el.getContext('2d');tip=document.querySelector('#tip');
+    new ResizeObserver(()=>{
+      w=el.clientWidth;h=el.clientHeight;dpr=Math.min(2,devicePixelRatio);
+      el.width=w*dpr;el.height=h*dpr;render();
+    }).observe(el);
+    let start,drag=false;
+    const gap=()=>{const [a,b]=pointers.values();return Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))};
+    el.onpointerdown=e=>{
+      if(!projection)return;
+      el.setPointerCapture(e.pointerId);start=coords(e);pointers.set(e.pointerId,start);
+      drag=pointers.size>1;tip.hidden=true;
+    };
+    el.onpointermove=e=>{
+      if(!projection||!landPath)return;
+      const p=coords(e),a=pointers.get(e.pointerId);
+      if(!a){
+        if(e.pointerType==='touch')return;
+        const hit=pick(p);el.style.cursor=hit?'pointer':'grab';tip.hidden=!hit;
+        if(hit){
+          tip.textContent=hit.dot&&hit.item.kind==='route'?hit.text+' · '+hit.item.n:hit.item.n;
+          tip.style.left=clamp(p[0]+12,4,w-tip.offsetWidth-4)+'px';
+          tip.style.top=clamp(p[1]+14,4,h-tip.offsetHeight-4)+'px';
+        }
+        return;
+      }
+      if(!drag&&Math.hypot(p[0]-start[0],p[1]-start[1])<4)return;
+      drag=true;
+      const before=pointers.size===2?gap():0;
+      pointers.set(e.pointerId,p);
+      if(before)zoom(gap()/before);else pan(p[0]-a[0],p[1]-a[1]);
+    };
+    el.onpointerleave=()=>tip.hidden=true;
+    el.onpointercancel=e=>{drag=true;pointers.delete(e.pointerId)};
+    el.onpointerup=e=>{
+      render();if(!pointers.delete(e.pointerId)||drag||!landPath)return;
+      const hit=pick(coords(e));
+      if(hit?.item.kind==='pole'){tip.hidden=true;IMP.Poles.open(hit.item.id);return}
+      if(hit)IMP.App.select({type:hit.item.kind,id:hit.item.id},{fly:false});
+    };
+    el.addEventListener('wheel',e=>{
+      e.preventDefault();tip.hidden=true;
+      zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?h:1),-140,140)*.0019),coords(e));
+    },{passive:false});
+    el.onkeydown=e=>{
+      if(e.key.startsWith('Arrow')){
+        e.preventDefault();pan(({ArrowLeft:38,ArrowRight:-38})[e.key]||0,({ArrowDown:-38,ArrowUp:38})[e.key]||0);
+      }
+    };
+  }
+  return {init,render,reset,focus,fitBox,zoom,locate,get camera(){return camera}};
+
 })();

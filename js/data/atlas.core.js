@@ -219,7 +219,7 @@ const POLITIES = [
  note:'Coastal desert kingdom; Chan Chan\u2019s adobe citadels housed perhaps 60,000 people. Conquered by the Inca c. 1470, its goldsmiths deported to Cusco.',
  poly:[[[-81.2,-4.5],[-79,-6],[-77.8,-9],[-77,-11.5],[-78.2,-11.8],[-80,-8.5],[-81.5,-6]]],lbl:[-79.4,-8],lz:1.8},
 {id:'inca',n:'Inca Empire (Tawantinsuyu)',cat:'samerica',s:1438,e:1533,cap:'Cusco',
- note:'From Pachacuti\u2019s reforms (1438) to Cajamarca (1532) — the largest empire in the pre-Columbian Americas: 40,000 km of roads, khipu accounting, state storehouses. A Neo-Inca state held out at Vilcabamba until 1572.',
+ note:'From Pachacuti\u2019s reforms (1438) to Cajamarca (1532) — the largest empire in the pre-Columbian Americas: an extensive road system, khipu accounting, state storehouses. A Neo-Inca state held out at Vilcabamba until 1572.',
  poly:[[[-79,1.5],[-77,0.5],[-73.5,-4],[-71,-10],[-68,-14],[-66,-18],[-67.5,-24],[-69.5,-30],[-70.8,-34.5],[-72,-33],[-71.5,-27],[-70,-20],[-72.5,-15],[-76,-9],[-79.5,-3]]],lbl:[-73,-11]},
 {id:'muisca',n:'Muisca Confederation',cat:'samerica',s:800,e:1540,cap:'Bacatá · Hunza',
  note:'Highland Colombia\u2019s salt-and-emerald traders; the gilded-raft ritual at Lake Guatavita seeded the legend of El Dorado.',
@@ -404,7 +404,7 @@ const ROUTES = [
  note:'Southwest turquoise moved south; scarlet macaws, copper bells and cacao moved north through Paquimé to the Chacoan Great Houses — hard archaeological proof that the Pueblo Southwest and Mesoamerica were in continuous contact.',
  pts:[[-107.9,36.06],[-107.95,30.4],[-104,25],[-99.1,19.43]]},
 {id:'r_qhapaq',n:'Qhapaq Ñan (Inca road)',cat:'caravan',s:1438,e:1533,
- note:'Some 40,000 km of engineered road knit Tawantinsuyu together — chasqui relay runners, suspension bridges, and tampu way-stations. The state\’s records rode with them as khipu, knotted-cord accounts kept by trained khipukamayuq.',
+ note:'UNESCO estimates that around 30,000 km of roads knit Tawantinsuyu together — chasqui relay runners, suspension bridges, and tampu way-stations. The state’s records rode with them as khipu, knotted-cord accounts kept by trained khipukamayuq.',
  pts:[[-78.5,-0.2],[-78.5,-7.2],[-72,-13.53],[-69,-16.5],[-70.6,-33.5]]},
 /* ---- §V5-B Norman routes ---- */
 {id:'r_hastings',n:'Norman conquest of England',cat:'explore',s:1066,e:1087,
@@ -513,6 +513,13 @@ const ERAS = [
 ];
 const VIEWS = [
 {n:'⤢ World',b:[-180,-62,180,78]},
+{n:'Europe',b:[-11,36,35,61]},
+{n:'British Isles',b:[-11,49,3,59]},
+{n:'Central Europe',b:[4,44,25,55]},
+{n:'Iberia',b:[-10,35,4,44]},
+{n:'Italy',b:[6,36,19,47]},
+{n:'Balkans',b:[13,36,30,47]},
+{n:'North Atlantic',b:[-70,43,6,69]},
 {n:'Atlantic',b:[-100,-62,80,66]},
 {n:'East Asia',b:[95,15,148,52]},
 {n:'South Asia',b:[60,4,98,37]},
@@ -698,7 +705,7 @@ ROUTES.push(
  note:'Norse traders and warlords rowed and portaged two great river systems: down the Dnieper — “from the Varangians to the Greeks” — to Constantinople, and down the Volga to the Caspian and the silver of the Islamic world. Along these roads the Rus polity itself took shape.',
  segs:[[[24.9,59.4],[31.28,58.52],[30.52,50.45],[30.3,46.5],[29,41.2]],
        [[31.28,58.52],[38.5,55.5],[44.5,48.8],[48.03,46.35]]]},
-{id:'r_crusade',n:'Crusader road (via Constantinople)',cat:'explore',s:1096,e:1291,destination:'Jerusalem',
+{id:'r_crusade',n:'Crusader road (via Constantinople)',cat:'conflict',s:1096,e:1291,destination:'Jerusalem',
  note:'The overland pilgrimage-in-arms: down the Danube, across the Bosporus at Constantinople, and through Anatolia’s ambush country to Antioch and Jerusalem. Two centuries of Latin kingdoms in the Levant ended at Acre in 1291.',
  pts:[[4.8,49.5],[10,48],[16,46],[20.5,44.8],[26,43],[29,41.2],[32.5,39.5],[36.2,36.2],[35.5,33.9],[35.23,31.77]]},
 {id:'r_spice',n:'Molucca–Malacca spice run',cat:'monsoon',s:1400,e:1600,
@@ -960,7 +967,8 @@ CITIES.push(
 
 /* ---- §V7-I Chronicle: the medieval spine ---- */
 EVENTS.push(
-{y:800,n:'Charlemagne crowned emperor in Rome',ll:[12.5,41.9]},
+{id:'rome_800',y:800,n:'Charlemagne crowned emperor in Rome',ll:[12.5,41.9],
+ note:'On Christmas Day in 800, Pope Leo III crowned Charlemagne at St Peter’s in Rome. The ceremony set a lasting precedent. For centuries, imperial coronations would give the pope a prominent role in the politics of western Europe.'},
 {y:843,n:'Treaty of Verdun — the Carolingian partition',ll:[5.2,49]},
 {y:911,n:'Saint-Clair-sur-Épte — Rollo founds Normandy',ll:[1.4,49.2]},
 {y:962,n:'Otto I crowned — the Holy Roman Empire begins',ll:[12.5,41.9]},

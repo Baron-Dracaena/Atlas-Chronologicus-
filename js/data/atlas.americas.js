@@ -124,8 +124,7 @@ POLITIES.push(
 ROUTES.push(
 {id:'norse_vinland',n:'Norse Atlantic exploration — Greenland to Vinland',cat:'explore',s:985,e:1350,dash:true,arrow:'Greenland → Baffin Island → Labrador → Newfoundland',
  note:'Archaeology at L’Anse aux Meadows in Newfoundland confirms a Norse base around AD 1000: timber-and-sod buildings, Norse-style artifacts and ironworking. It was an exploration and repair base, not evidence of a lasting Norse colony across North America. Parks Canada records sporadic Norse contact with the western lands into at least the mid-fourteenth century; no authenticated Norse site has been found farther south.',
- segs:[[[-45,61.5],[-55,63],[-64,63.5],[-61.4,51.6]],
-       [[-61.4,51.6],[-58,54],[-55,58]]]},
+ pts:[[-45,61.5],[-55,63],[-64,63.5],[-59,56],[-55.53,51.6]]},
 {id:'polynesian_american_contact',n:'Pre-Columbian Polynesian–American contact',cat:'monsoon',s:1150,e:1400,dash:true,arrow:'Eastern Polynesia ↔ northern South America',
  note:'Genome-wide studies provide strong evidence of contact between Polynesian and Native American people around AD 1200, before European arrival. The evidence does not yet establish the exact meeting place or the direction of the voyage; Atlas therefore maps a contact corridor, not a settlement or a claimed Polynesian colony in the Americas. It excludes popular but unsupported claims of extensive trans-oceanic colonization.',
  segs:[[[-139.5,-9.5],[-125,-3],[-105,3],[-80,7]],
@@ -162,8 +161,10 @@ CITIES.push(
 EVENTS.push(
 {id:'greenland_settlement',y:985,n:'Norse settlement of Greenland begins',ll:[-46.5,61.8],
  note:'Erik the Red’s expedition established Norse settlements in southwestern Greenland. The colonies connected Scandinavia to the North American landmass centuries before Columbus, while Inuit communities already lived in the wider Arctic.',links:['norse_greenland','inuit_thule']},
-{id:'lanse_aux_meadows',y:1000,n:'Norse base established at L’Anse aux Meadows',ll:[-55.53,51.6],
+{id:'lanse_aux_meadows',y:1000,n:'Norse activity at L’Anse aux Meadows (c. 1000)',ll:[-55.53,51.6],
  note:'L’Anse aux Meadows is the only authenticated Norse site in the Americas outside Greenland. Its buildings and ironworking show a short-lived exploration base around AD 1000; the site does not justify claims of a permanent Norse colony across the continent.',links:['norse_greenland']},
+{id:'norse_1021',y:1021,n:'Norse woodcutting at L’Anse aux Meadows',ll:[-55.53,51.6],
+ note:'Researchers dated wood cut with metal tools at this Newfoundland site to 1021. An unusual rise in atmospheric radiocarbon in 993 provided a marker in the tree rings. Counting out to the edge of the wood gave a year of activity. The date of the first landing remains unknown.',links:['norse_greenland']},
 {id:'hohokam_classic',y:1100,n:'Hohokam Classic period begins (c. 1100)',ll:[-111.74,32.99],
  note:'The U.S. National Park Service places the Hohokam Classic period broadly in the 1100s–1400s; canal-fed settlements in the Salt and Gila valleys supported tens of thousands. This is an approximate period marker, not a claim that a single peak occurred in 1100. “Hohokam” is an archaeological label, not a recovered self-name.',links:['hohokam']},
 {id:'paquime_flourishes',y:1250,n:'Paquimé flourishes as a Southwest–Mesoamerica exchange centre',ll:[-107.95,30.38],

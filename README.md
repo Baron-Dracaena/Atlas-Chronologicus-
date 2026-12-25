@@ -1,3 +1,5 @@
+> **Local illustrated edition** — Start with the [current guide](ATLAS-GUIDE.md) for the offline build, controls, data coverage and map sources. The notes below document the earlier version.
+
 # Atlas Chronologicus v3.0
 
 **Live:** https://baron-dracaena.github.io/Atlas-Chronologicus-/

@@ -17,7 +17,7 @@ IMP.Atlas = (function () {
     nafrica: '#b8b84a', europe: '#6f97e3', samerica: '#e0703d', easia: '#e2566e', steppe: '#9cc43a',
     sasia: '#b867c4', colonial: '#a89d88'
   };
-  const RCAT_DARK = { explore: '#d4af37', slave: '#c4553a', caravan: '#d9a54a', monsoon: '#3fb6c9', steam: '#9fb3c8' };
+  const RCAT_DARK = { conflict: '#983c3c', explore: '#b35a23', slave: '#c4553a', caravan: '#a5501a', monsoon: '#0e676d', steam: '#3a5888' };
 
   /* Atlas id → ledger power, from each empire's `atlas` list (plus overlay `power`). */
   const POWER_OF = {};
@@ -58,15 +58,18 @@ IMP.Atlas = (function () {
     const all = (r.segs || [r.pts]).flat();
     return {
       kind: 'route', id: r.id, n: r.n, cat: r.cat, s: r.s, e: r.e, note: r.note, dash: !!r.dash, arrow: r.arrow,
-      destination: r.destination, destinations: r.destinations,
+      ends: (r.segs || [r.pts]).map((seg,i) => ({
+        name: IMP.Termini[r.id]?.[i] || r.destination, ll: seg[seg.length-1]
+      })).filter(x => x.name),
       color: RCAT_DARK[r.cat] || '#d4af37', segs, bbox: G.bboxOfPoints(all), raw: all
     };
   });
 
-  const cities = CITIES.map(c => ({ kind: 'city', n: c.n, lng: c.ll[0], lat: c.ll[1], s: c.s, e: c.e, star: !!c.star, cz: c.cz || 0 }));
+  const slug = name => name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-');
+  const cities = CITIES.map(c => ({ kind: 'city', id: c.id || slug(c.n)+'-'+c.s, n: c.n, lng: c.ll[0], lat: c.ll[1], s: c.s, e: c.e, star: !!c.star, cz: c.cz || 0 }));
 
-  const events = EVENTS.map(ev => ({ y: ev.y, t: C.bound(ev.y, 'start'), d: String(ev.y), n: ev.n, lng: ev.ll && ev.ll[0], lat: ev.ll && ev.ll[1], note: ev.note, links: ev.links, src: 'atlas' }))
-    .concat(IMP.EVENTS_MODERN.map(ev => ({ y: C.yearOf(C.bound(ev.d, 'start')), t: C.bound(ev.d, 'start'), d: ev.d, n: ev.n, lng: ev.ll[0], lat: ev.ll[1], note: ev.note, links: ev.links, src: 'ledger' })))
+  const events = EVENTS.map(ev => ({ kind: "event", id: ev.id || ev.y+"-"+slug(ev.n), y: ev.y, t: C.bound(ev.y, 'start'), d: String(ev.y), n: ev.n, lng: ev.ll && ev.ll[0], lat: ev.ll && ev.ll[1], note: ev.note, links: ev.links, src: 'atlas' }))
+    .concat(IMP.EVENTS_MODERN.map(ev => ({ kind: "event", id: ev.id || ev.d+"-"+slug(ev.n), y: C.yearOf(C.bound(ev.d, 'start')), t: C.bound(ev.d, 'start'), d: ev.d, n: ev.n, lng: ev.ll[0], lat: ev.ll[1], note: ev.note, links: ev.links, src: 'ledger' })))
     .sort((a, b) => a.t - b.t);
 
   /* Treaty meridians — Tordesillas (Atlas) and its Pacific twin Zaragoza. */
@@ -82,7 +85,13 @@ IMP.Atlas = (function () {
 
   const views = VIEWS.map(v => ({ n: v.n.replace('⤢ ', ''), b: v.b }));
 
-  const byId = {};
+  const byId = Object.create(null);
+  for (const item of [...events,...cities]) {
+    const id = item.id;
+    let suffix = 1;
+    while (byId[item.kind+':'+item.id]) item.id = id + '-' + (++suffix);
+    byId[item.kind+':'+item.id] = item;
+  }
   polities.forEach(p => { byId['polity:' + p.id] = p; });
   routes.forEach(r => { byId['route:' + r.id] = r; });
 
@@ -107,6 +116,7 @@ IMP.Atlas = (function () {
   const CATN = Object.fromEntries(Object.entries(CAT).map(([k, v]) => [k, v.n]));
   const RCATN = Object.fromEntries(Object.entries(RCAT).map(([k, v]) => [k, v.n]));
 
+  Object.assign(RCATN, { caravan:"Overland routes", explore:"Voyages & expeditions", monsoon:"Maritime networks", steam:"Transport networks" });
   return {
     polities, routes, cities, events, meridians, eras, views, byId, POWER_OF,
     CAT_DARK, RCAT_DARK, CATN, RCATN,

@@ -20,7 +20,7 @@ IMP.Panels = (function () {
   /* ---------- shared formatters ---------- */
   function yrs(p) {
     const a = p.s <= 800 ? 'by 800' : 'c. ' + p.s;
-    const b = p.e >= 1957 ? 'present' : (p.extended ? p.e : 'c. ' + p.e);
+    const b = p.e >= 1957 ? '1957' : (p.extended ? p.e : 'c. ' + p.e);
     return `${a} – ${b}`;
   }
   const empPill = id => `<span class="pill" style="background:${E[id].color}">${esc(E[id].shortName.toUpperCase())}</span>`;
@@ -35,13 +35,14 @@ IMP.Panels = (function () {
   }
   const fmtNow = t => C.formatDate(t).toUpperCase();
   const q = () => (IMP.App.state.query || '').trim().toLowerCase();
-  const match = s => !q() || String(s).toLowerCase().includes(q());
+  const fold = s => String(s).normalize('NFD').replace(/[\u0300-\u036f’']/g,'').toLowerCase();
+  const match = s => !q() || fold(s).includes(fold(q()));
 
   /* Does a route pass near a polity's bounding box? (Atlas focus logic) */
   function routeTouches(r, p) {
     if (!p) return false;
-    const [x0, y0, x1, y1] = p.bbox, m = 3.5;
-    return r.raw.some(([lo, la]) => lo >= x0 - m && lo <= x1 + m && la >= y0 - m && la <= y1 + m);
+    const ref=IMP.GlobeView.reference(p,IMP.App.state.t);
+    return r.raw.some(ll=>d3.geoDistance(ll,ref.center)<.06||(ref.feature&&d3.geoContains(ref.feature,ll)));
   }
 
   /* Ledger polygon containing a point (for nested polities). */
@@ -53,15 +54,15 @@ IMP.Panels = (function () {
   /* ---------- INDEX ---------- */
   function row({ act, type, id, t, sw, swCls = '', nm, sub, yrsTxt, yrsCls = '', cls = '', ph }) {
     const data = act === 'time' ? `data-act="time" data-t="${t}"` : `data-act="${act}" data-type="${type || ''}" data-id="${esc(id)}"`;
-    return `<div class="row ${cls}" tabindex="0" ${data}>
+    return `<button class="row ${cls}" tabindex="0" ${data}>
       ${sw ? `<span class="sw ${swCls}" style="background:${sw};border-color:${sw}"></span>` : ''}
       <span class="nm">${esc(nm)}${ph ? `<span class="ph">P${ph}</span>` : ''}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span>
-      ${yrsTxt !== undefined ? `<span class="yrs ${yrsCls}">${esc(yrsTxt)}</span>` : ''}</div>`;
+      ${yrsTxt !== undefined ? `<span class="yrs ${yrsCls}">${esc(yrsTxt)}</span>` : ''}</button>`;
   }
 
   function empireRows(s, phase) {
     const t = s.t, y = C.yearOf(t), tally = L.tally(t);
-    return Object.values(E).filter(emp => (phase === 'ALL' || emp.phase === phase) && (match(emp.name) || match(emp.shortName))).map(emp => {
+    return Object.values(E).filter(emp => (s.tab!=="saved"||s.saved.includes("empire:"+emp.id)) && (phase === 'ALL' || emp.phase === phase) && (match(emp.name) || match(emp.shortName))).map(emp => {
       const active = y >= emp.activeYears[0] && y <= emp.activeYears[1];
       let count, unit;
       if (y >= HANDOFF) { count = tally.perPower[emp.id] || 0; unit = 'held'; }
@@ -80,9 +81,9 @@ IMP.Panels = (function () {
       html += `<div class="grp-h"><span>${esc(A.CATN[cat])}</span><span>${items.length}</span></div>`;
       items.forEach(p => {
         const on = A.polityActive(p, s.t), nested = on && A.nestedAt(p, s.t);
-        html += row({ act: 'sel', type: 'polity', id: p.id, sw: p.color, swCls: p.peoples || nested ? 'ring' : '', nm: p.n,
-          sub: nested ? 'within the ledger' : (p.superseded && (showGone || C.yearOf(s.t) >= 1880) ? 'retires at the 1899 handoff' : ''),
-          yrsTxt: `${p.s <= 800 ? '—' : p.s}–${p.e >= 1957 ? '…' : p.e}`,
+        html += row({ act: 'sel', type: 'polity', id: p.id, sw: IMP.GlobeView.reference(p,s.t)?.color || p.color, swCls: p.peoples || nested ? 'ring' : '', nm: p.n,
+          sub: nested ? 'overlapping region' : (p.superseded && (showGone || C.yearOf(s.t) >= 1880) ? 'see territorial record from 1899' : ''),
+          yrsTxt: p.s<=800 ? (p.e>=1957?'800–1957':'to '+p.e) : `${p.s}–${p.e>=1957?'1957':p.e}`,
           cls: (s.sel && s.sel.type === 'polity' && s.sel.id === p.id ? 'sel ' : '') + (showGone && !on ? 'gone' : '') });
       });
     });
@@ -99,121 +100,144 @@ IMP.Panels = (function () {
 
   function territoryRows(s, all) {
     const t = s.t;
-    const recs = Object.values(L.records).filter(r => match(r.name) && (all || L.stateAt(r.code, t)));
+    const recs = Object.values(L.records).filter(r => (s.tab!=="saved"||s.saved.includes("territory:"+r.code)) && match(r.name) && (all || L.stateAt(r.code, t)));
     if (!recs.length) return '';
-    return `<div class="grp-h"><span>Ledger polygons</span><span>${recs.length}</span></div>` + recs.sort((a, b) => a.name.localeCompare(b.name)).map(r => {
+    return `<div class="grp-h"><span>Territories</span><span>${recs.length}</span></div>` + recs.sort((a, b) => a.name.localeCompare(b.name)).map(r => {
       const st = L.stateAt(r.code, t);
       const sw = !st ? 'rgba(255,255,255,.15)' : E[st.power] ? E[st.power].color : L.isDecolonized(st) ? '#fbbf24' : '#56627a';
       return row({ act: 'sel', type: 'territory', id: r.code, sw, nm: r.name, sub: st ? L.powerLabel(st) : 'no record at this date', cls: !st ? 'gone' : '' });
     }).join('');
   }
 
-  function renderIndex() {
-    const s = IMP.App.state, t = s.t, y = C.yearOf(t);
-    const body = $('#indexBody'), desc = $('#indexDesc');
-    let html = '';
-    if (s.tab === 'year') {
-      setHTML(desc, esc(y >= HANDOFF
-        ? `On ${C.formatDate(t)}, follow who governed each place and the peoples and kingdoms who endured within those changing borders.`
-        : `In ${y}, explore states and communities through approximate historical regions. Influence often reached beyond any drawn boundary.`));
-      if (y >= HANDOFF && !q()) html += `<div class="grp-h"><span>Imperial powers</span><span>${fmtNow(t)}</span></div>` + empireRows(s, 'ALL');
-      html += polityRows(A.polities.filter(p => A.polityActive(p, t) && match(p.n)), s, false);
-      html += routeRows(s.routes ? A.routes.filter(r => A.routeActive(r, t) && match(r.n)) : [], s, false);
-      if (q() && y >= HANDOFF) html += territoryRows(s, false);
-    } else if (s.tab === 'powers') {
-      const ph = s.phase || 'ALL';
-      setHTML(desc, `<div class="chips" style="margin-bottom:5px">${['ALL', 1, 2, 3].map(p => `<button data-act="phase" data-id="${p}" class="${ph === p ? '' : 'dim'}">${p === 'ALL' ? 'ALL' : 'PHASE ' + p}</button>`).join('')}</div>` +
-        esc(ph === 'ALL' ? `All ${Object.keys(E).length} powers of the 1899–1957 ledger. Before 1899 each counts its Atlas-era predecessors on the map.` : IMP.PHASES[ph]));
-      html += empireRows(s, ph);
-    } else {
-      setHTML(desc, 'Browse the full collection. Select a name to travel to its time and place.');
-      html += polityRows(A.polities.filter(p => match(p.n)), s, true);
-      html += routeRows(A.routes.filter(r => match(r.n)), s, true);
-      html += territoryRows(s, true);
-      const evs = A.events.filter(ev => match(ev.n));
-      if (evs.length) html += `<div class="grp-h"><span>Chronicle of events</span><span>${evs.length}</span></div>` + evs.map(ev =>
-        row({ act: 'sel', type: 'event', id: ev.id, nm: ev.n, yrsTxt: C.formatBound(ev.d), cls: 'ev' + (ev.t > t ? ' gone' : '') })).join('');
-    }
-    setHTML(body, html || '<div class="empty">No matches.</div>');
-    $('#btnClear').classList.toggle('hidden', !s.sel && !s.empire);
-    $('#indexTitle').textContent = y >= HANDOFF ? 'Peoples & places' : 'Explore the atlas';
-  }
-
-  /* ---------- DOSSIER ---------- */
   function head(sub, title, badge) { $('#dSub').textContent = sub; $('#dTitle').textContent = title; $('#dBadge').textContent = badge; }
 
-  function overview(s) {
-    const t = s.t, y = C.yearOf(t), era = A.eraAt(t), ev = A.lastEventBefore(t);
-    head(`A WORLD IN MOTION // ${fmtNow(t)}`, era.title, era.badge);
-    const ledger = y >= HANDOFF;
-    let h = `<div class="card brass"><div class="lbl-k">THE STORY SO FAR · ${esc(era.badge)}</div>
-      <p>${esc(era.desc || (ev ? `Most recent in the chronicle: ${ev.n} (${C.formatBound(ev.d)}).` : 'The chronicle opens in 800 with Charlemagne’s coronation.'))}</p></div>`;
-    h += `<div class="card ${ledger ? '' : 'dark'}"><div class="lbl-k ${ledger ? '' : 'ivory'}">HOW TO READ THIS MAP</div>
-      <p>${ledger
-        ? 'The <b>Ledger</b> (1899 → 6 Mar 1957): every country polygon carries a dated chain of rulers, each tagged by the form of rule — colony, protectorate, mandate, occupation, war. Kingdoms and peoples that persisted within those borders are drawn as outlined overlays.'
-        : 'The <b>Atlas sketch</b> (800–1898): each polity is drawn at its approximate peak extent. Precolonial borders were zones of tribute and influence, so these shapes are interpretations, not surveys. The precise ledger takes over on 1 Jan 1899.'}</p></div>`;
-    if (ev) h += `<div class="card"><div class="lbl-k ivory">A MOMENT FROM THE CHRONICLE</div><p><span class="meta">${esc(C.formatBound(ev.d))}</span> · ${esc(ev.n)}</p></div>`;
-    if (ledger) h += `<div><div class="lbl-k ivory">THREE PHASES OF COLONIAL PARTICIPATION</div>
-      ${[1, 2, 3].map(p => `<div class="card" style="margin-top:6px"><div class="lbl-k">Phase ${p} · ${Object.values(E).filter(e => e.phase === p).length} powers</div><p style="font-size:11px">${esc(Object.values(E).filter(e => e.phase === p).map(e => e.shortName).join(', '))}</p></div>`).join('')}</div>`;
-    h += `<div class="card amber"><div class="lbl-k amber">A LANDMARK · GHANA, 1957 <button class="chip-btn" data-act="accra">Visit Accra →</button></div>
-      <p style="font-size:11px">Choose a name, place or journey to open its story. Move the timeline to see how the world around it changed.</p></div>`;
-    return h;
+  const stories = [
+    [0,800,'West Africa','Gold across the Sahara','Salt travelled south by camel. Gold moved north. Between the desert and the goldfields, merchants in Wagadu connected two worlds. Follow the caravan road to see how it shaped the fortunes of successive kingdoms.',['polity:ghana','route:car_w','polity:mali']],
+    [1,1000,'North Atlantic','Beyond Greenland','A forge and the remains of timber and sod buildings survive at L’Anse aux Meadows. The archaeology places Norse crews in Newfoundland around the year 1000. The precise track of their voyages remains uncertain.',['event:lanse_aux_meadows','event:norse_1021','route:norse_vinland','polity:norse_greenland']],
+    [3,1300,'Indian Ocean','Sailing by the seasons','Seasonal winds set the rhythm of trade on the Swahili coast. Merchants shipped ivory and gold through port towns such as Kilwa. Returning vessels brought cloth, beads and porcelain.',['polity:swahili','route:monsoon']],
+    [4,1455,'England','The Wars of the Roses','At St Albans in 1455, an armed struggle over who would govern England erupted into battle. Trace the shifting fortunes of York and Lancaster through the towns where their armies met.',['event:st_albans','route:wars_roses','polity:england']],
+    [2,1500,'The Andes','Roads through the clouds','Across the Andes, relay runners carried news between way stations. Suspension bridges linked mountain paths, and knotted cords carried accounts across the Inca road system.',['route:r_qhapaq','polity:inca']],
+    [5,1957,'Gulf of Guinea','Independence in Accra','On 6 March 1957 the Gold Coast became independent as Ghana. Open the territorial record to trace changes of government up to the day that closes this atlas.',['territory:288']]
+  ];
+  const sources=[
+    ['The Metropolitan Museum of Art','https://www.metmuseum.org/essays/the-trans-saharan-gold-trade-7th-14th-century'],
+    ['Parks Canada','https://parks.canada.ca/lhn-nhs/nl/meadows/info/gestion-management-2019'],
+    ['UNESCO · Kilwa and Songo Mnara','https://whc.unesco.org/en/list/144/'],
+    ['St Albans Museums','https://www.stalbansmuseums.org.uk/node/996'],
+    ['UNESCO · Andean Road System','https://whc.unesco.org/en/list/1459/'],
+    ['Ghana Independence Act 1957','https://www.legislation.gov.uk/ukpga/Eliz2/5-6/6/enacted'],
+    ['Nature · Tree-ring dating','https://www.nature.com/articles/s41586-021-03972-8'],
+    ['Cambridge · Leo III and Charlemagne','https://www.cambridge.org/core/books/abs/rome-in-the-eighth-century/leo-iii-and-charlemagne/1EDE30D7E0C9692921A84429065FEA19']
+  ];
+  function reference(i) {
+    const [title,url]=sources[i];
+    return '<a class="source" href="'+url+'" target="_blank" rel="noopener noreferrer">'+title+' ↗</a>';
   }
-
+  function links(keys) {
+    return keys.map(key=>{
+      const [kind,id]=key.split(':');
+      const name=A.byId[key]?.n || (kind==='territory' && L.records[id]?.name);
+      return name ? `<button class="related" data-act="sel" data-type="${kind}" data-id="${id}">${esc(name)}</button>`:'';
+    }).join('');
+  }
+  function overview(s){
+    const [art,y,place,title,note,keys]=stories[s.story];
+    head(place, title, y===1000?'c. 1000':String(y));
+    $('#art').style.cssText=`--x:${art%2*100}%;--y:${Math.floor(art/2)*50}%`;
+    $('#art').setAttribute('aria-label','Illustration for '+title);
+    return `<p class="note">${note}</p><button class="btn-wide brass" data-act="visit">Explore in ${y} →</button><div><div class="lbl-k">In this story</div>${links(keys)}</div>`;
+  }
+  function city(c){
+    head('Place',c.n,'');
+    const nearby=A.polities.filter(p=>{
+      if(p.s>c.e||p.e<c.s)return false;
+      const geometry=IMP.GlobeView.reference(p,IMP.App.state.t).feature;
+      return fold(p.cap).includes(fold(c.n)) || (geometry&&d3.geoContains(geometry,[c.lng,c.lat]));
+    });
+    return `<div class="card">Shown in the atlas from ${c.s} to ${Math.min(1957,c.e)}<br>${Math.abs(c.lat)}°${c.lat<0?'S':'N'} · ${Math.abs(c.lng)}°${c.lng<0?'W':'E'}</div>${nearby.length?'<div><div class="lbl-k">Related regions over time</div>'+links(nearby.map(p=>'polity:'+p.id))+'</div>':''}`;
+  }
+  function renderIndex(){
+    const s=IMP.App.state, t=s.t,y=C.yearOf(t), filter=s.tab, saved=filter==='saved', all=!s.current||saved||!!q();
+    const show=k=>filter==='all'||filter===k||saved;
+    const keep=p=>!saved||s.saved.includes(p.kind+':'+p.id);
+    const indexed=p=>keep(p)&&[p.n,p.cap,p.y,p.arrow,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.name,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.source,...(p.ends||[]).map(e=>e.name)].filter(Boolean).some(match);
+    const section=(title,items)=>items.length?`<div class="grp-h"><span>${title}</span><span>${items.length}</span></div>`+items.map(p=>row({act:'sel',type:p.kind,id:p.id,nm:p.n,yrsTxt:p.y,cls:s.sel?.type===p.kind&&s.sel.id===p.id?'sel':''})).join(''):'';
+    let html='';
+    if(show('polity')) html+=polityRows(A.polities.filter(p=>(all||A.polityActive(p,t))&&indexed(p)),s,all);
+    if(show('route')) html+=routeRows(A.routes.filter(p=>(all||A.routeActive(p,t))&&indexed(p)),s,all);
+    if(show('event')) html+=section('Chronicle',A.events.filter(p=>(all||p.y===y)&&indexed(p)));
+    if(show('city')) html+=section('Places',A.cities.filter(p=>(all||A.cityActive(p,t))&&indexed(p)));
+    if(show('territory')&&(all||y>=HANDOFF)) html+=territoryRows(s,all);
+    if(show('power')&&(filter!=='all'||all)) html+=empireRows(s,'ALL');
+    const list=$('#results');
+    setHTML(list,html||`<div class="empty">${saved&&!q()?'Use the bookmark in a record to save it here.':'No matches in this selection.'}<button data-act="reset" class="btn-wide">Browse all entries</button></div>`);
+    $('#count').textContent=list.querySelectorAll('.row').length+' entries';
+    $('#scope').textContent=all?'All years':'In '+y;
+    $('#scope').setAttribute('aria-pressed',String(!all));
+    $('#scope').title=all?'Show entries for '+y:'Include all years';
+    $('#scope').disabled=saved;
+    $('#filter').value=filter;
+  }
   function polityDossier(p, s) {
     const t = s.t, on = A.polityActive(p, t), nested = on && A.nestedAt(p, t);
-    head(`${(A.CATN[p.cat] || '').toUpperCase()} // ${p.overlay ? 'LEDGER OVERLAY' : 'ATLAS CHRONOLOGICUS'}`, p.n, on ? (nested ? 'NESTED' : 'ON MAP') : 'NOT IN ' + C.yearOf(t));
+    head(`${(A.CATN[p.cat] || '').toUpperCase()} · ${p.overlay ? 'LEDGER OVERLAY' : 'ATLAS CHRONOLOGICUS'}`, p.n, on ? (nested ? 'NESTED' : 'ON MAP') : 'NOT IN ' + C.yearOf(t));
     let h = `<div class="card dark"><div class="lbl-k"><span>${esc(yrs(p))}</span>${p.power ? empPill(p.power) : ''}</div>
       ${p.cap ? `<div class="meta">Capital · ${esc(p.cap)}</div>` : ''}</div>`;
     h += `<p class="note">${esc(p.note)}</p>`;
+    const ref=IMP.GlobeView.reference(p,t);
+    if(on&&ref)h+='<div class="meta">'+(ref.point?'◆ Representative location'+(ref.site?' · '+esc(ref.site):'')+'. No matching outline at this date.':(ref.soft?'Approximate region':'Boundary reference')+' · '+(ref.dataset?ref.dataset+' '+ref.from+'–'+ref.to:'Historical Basemaps '+IMP.GlobeView.yearAt(t))+(ref.source||ref.name?' · '+esc(ref.source||ref.name):''))+'</div>';
+    if(on&&ref.point){
+      const y=IMP.GlobeView.closestYear(p,t);
+      if(y)h+='<button class="btn-wide" data-act="outline" data-id="'+esc(p.id)+'" data-t="'+y+'">View mapped region in '+y+' →</button>';
+    }
     if (on) {
       const rel = A.routes.filter(r => A.routeActive(r, t) && routeTouches(r, p));
-      const cx = (p.bbox[0] + p.bbox[2]) / 2, cy = (p.bbox[1] + p.bbox[3]) / 2;
+
       const near = A.polities.filter(q => q !== p && A.polityActive(q, t))
-        .map(q => [Math.hypot((q.bbox[0] + q.bbox[2]) / 2 - cx, ((q.bbox[1] + q.bbox[3]) / 2 - cy) * 1.3), q])
+        .map(q => [d3.geoDistance(ref.center,IMP.GlobeView.reference(q,t).center), q])
         .sort((a, b) => a[0] - b[0]).slice(0, 4).map(x => x[1]);
-      if (rel.length) h += `<div><div class="lbl-k ivory">CONNECTED BY</div><div class="chips">${rel.map(r => `<button data-act="sel" data-type="route" data-id="${r.id}">${esc(r.n)}</button>`).join('')}</div></div>`;
-      if (near.length) h += `<div><div class="lbl-k ivory">NEIGHBOURS IN ${C.yearOf(t)}</div><div class="chips">${near.map(q => `<button data-act="sel" data-type="polity" data-id="${q.id}">${esc(q.n)}</button>`).join('')}</div></div>`;
+      if (rel.length) h += `<div><div class="lbl-k ivory">ROUTES NEARBY</div><div class="chips">${rel.map(r => `<button data-act="sel" data-type="route" data-id="${r.id}">${esc(r.n)}</button>`).join('')}</div></div>`;
+      if (near.length) h += `<div><div class="lbl-k ivory">NEARBY IN ${C.yearOf(t)}</div><div class="chips">${near.map(q => `<button data-act="sel" data-type="polity" data-id="${q.id}">${esc(q.n)}</button>`).join('')}</div></div>`;
     }
     if (p.superseded) {
-      h += `<div class="card brass"><div class="lbl-k">AT THE 1899 HANDOFF</div><p style="font-size:11px">This sketch retires on 1 Jan 1899: the ledger draws ${p.power ? esc(E[p.power].shortName) : 'this state'} from then on with dated, polygon-precise sovereignty.</p>
+      h += `<div class="card brass"><div class="lbl-k">AT THE 1899 HANDOFF</div><p style="font-size:14px">From 1 Jan 1899 the ledger shows ${p.power ? esc(E[p.power].shortName) : 'this state'} with dated changes of rule on modern reference outlines.</p>
         ${p.power ? `<div class="chips" style="margin-top:6px"><button data-act="empire" data-id="${p.power}">Open the ${esc(E[p.power].shortName)} dossier →</button></div>` : ''}</div>`;
     } else if (nested) {
-      const key = territoryAt(p.lbl.lat, p.lbl.lng), st = key && L.stateAt(key, t);
-      h += `<div class="card"><div class="lbl-k ivory">WITHIN THE LEDGER</div><p style="font-size:11px">${key && st
+      const key = territoryAt(ref.center[1], ref.center[0]), st = key && L.stateAt(key, t);
+      h += `<div class="card"><div class="lbl-k ivory">WITHIN THE LEDGER</div><p style="font-size:14px">${key && st
         ? `Persists inside <b>${esc(L.records[key].name)}</b>, held on ${C.formatDate(t)} by ${esc(L.powerLabel(st))} (${esc(L.KIND_LABEL[st.kind] || st.kind)}).`
-        : 'Persists beneath the precise ledger.'}${p.extended ? ` The Atlas file stops at 1914 by scope; this polity is carried to ${p.e} because it endured.` : ''}</p>
+        : 'Also shown as an approximate historical region.'}${p.extended ? ` The Atlas file stops at 1914 by scope; this polity is carried to ${p.e} because it endured.` : ''}</p>
         ${key ? `<div class="chips" style="margin-top:6px"><button data-act="sel" data-type="territory" data-id="${esc(key)}">Open ${esc(L.records[key].name)} →</button></div>` : ''}</div>`;
     } else if (!on) {
       h += `<div class="chips"><button data-act="time" data-t="${C.sampleOfYear(Math.min(p.e, Math.max(p.s, p.s + 1)))}">Travel to ${Math.min(p.e, p.s + 1)} →</button></div>`;
     }
-    h += `<div class="meta" style="text-transform:uppercase;letter-spacing:.1em;font-size:10px">${p.peoples ? 'Peoples / decentralized' : 'Extent approximate (peak)'} · ${esc(A.CATN[p.cat] || '')}</div>`;
-    h += `<button class="btn-wide" data-act="clear">← Return to Global Overview</button>`;
+    if(!ref) h += `<div class="meta" style="text-transform:uppercase;letter-spacing:.1em;font-size:10px">${p.peoples ? 'Peoples / decentralized' : 'Extent approximate (peak)'} · ${esc(A.CATN[p.cat] || '')}</div>`;
+    h += `<button class="btn-wide" data-act="clear">← Return to stories</button>`;
     return h;
   }
 
   function routeDossier(r, s) {
     const t = s.t, on = A.routeActive(r, t);
-    head(`${(A.RCATN[r.cat] || '').toUpperCase()} // ROUTE`, r.n, on ? 'ACTIVE' : 'INACTIVE');
+    head(`${(A.RCATN[r.cat] || '').toUpperCase()} · ROUTE`, r.n, on ? 'ACTIVE' : 'INACTIVE');
     const touch = A.polities.filter(p => A.polityActive(p, t) && routeTouches(r, p)).slice(0, 12);
-    const last = r.segs[r.segs.length - 1], end = last[last.length - 1];
-    const destination = (r.destination || r.arrow || '').replace(/^\s*→\s*/, '').trim();
-    let h = `<div class="card dark"><div class="lbl-k"><span>${r.s}${r.e > r.s + 5 ? ' – ' + r.e : ''}</span><span class="pill" style="background:${r.color};color:#08090c">${esc((A.RCATN[r.cat] || '').toUpperCase())}</span></div></div>
+    let h = `<div class="card dark"><div class="lbl-k"><span>${r.s}${r.e > r.s ? ' – ' + r.e : ''}</span><span class="pill" style="background:${r.color};color:#08090c">${esc((A.RCATN[r.cat] || '').toUpperCase())}</span></div></div>
       <p class="note">${esc(r.note)}</p>`;
-    h += `<div class="card"><div class="lbl-k ivory">ROUTE ENDPOINT</div><p style="margin:4px 0 0"><b>${esc(destination || 'Named destination not recorded')}</b><br><span class="muted">Mapped terminus: ${end[0].toFixed(2)}° longitude, ${end[1].toFixed(2)}° latitude</span></p></div>`;
-    if (touch.length) h += `<div><div class="lbl-k ivory">POLITIES ALONG THE WAY (${C.yearOf(t)})</div><div class="chips">${touch.map(p => `<button data-act="sel" data-type="polity" data-id="${p.id}">${esc(p.n)}</button>`).join('')}</div></div>`;
+    h += '<div><div class="lbl-k">Mapped ends · schematic</div>' + r.ends.map((e,i) => '<button class="related" data-act="end" data-id="'+i+'">'+esc(e.name)+'</button>').join('')+'</div>';
+    if (touch.length) h += `<div><div class="lbl-k ivory">NEAR THE DRAWN ROUTE (${C.yearOf(t)})</div><div class="chips">${touch.map(p => `<button data-act="sel" data-type="polity" data-id="${p.id}">${esc(p.n)}</button>`).join('')}</div></div>`;
     if (!on) h += `<div class="chips"><button data-act="time" data-t="${C.sampleOfYear(r.s)}">Travel to ${r.s} →</button></div>`;
-    h += `<button class="btn-wide" data-act="clear">← Return to Global Overview</button>`;
+    h += `<button class="btn-wide" data-act="clear">← Return to stories</button>`;
     return h;
   }
 
   function eventDossier(ev, s) {
     const isCurrent = C.yearOf(s.t) === ev.y;
-    head(`${ev.src === 'ledger' ? 'LEDGER' : 'ATLAS'} // CHRONICLE EVENT`, ev.n, C.formatBound(ev.d));
-    let h = `<div class="card dark"><div class="lbl-k"><span>${esc(C.formatBound(ev.d))}</span><span class="pill ${ev.src === 'ledger' ? 'soft' : 'amber'}">CHRONICLE</span></div></div>`;
-    h += `<p class="note">${esc(ev.note || 'A dated moment in the Atlas chronicle.')}</p>`;
+    head(`${ev.src === 'ledger' ? 'LEDGER' : 'ATLAS'} · CHRONICLE EVENT`, ev.n, C.formatBound(ev.d));
+    let h = '';
+    if (ev.note) h += '<p class="note">'+esc(ev.note)+'</p>';
     const linked = (ev.links || []).map(id => A.byId['polity:' + id]).filter(Boolean);
     if (linked.length) h += `<div><div class="lbl-k ivory">PEOPLES & PLACES IN THIS STORY</div><div class="chips">${linked.map(p => `<button data-act="sel" data-type="polity" data-id="${p.id}">${esc(p.n)}</button>`).join('')}</div></div>`;
+    const pos=A.events.indexOf(ev);
+    h+='<div class="lbl-k">Also in the chronicle</div><div>'+links([A.events[pos-1],A.events[pos+1]].filter(Boolean).map(x=>'event:'+x.id))+'</div>';
     if (!isCurrent) h += `<div class="chips"><button data-act="time" data-t="${ev.t}">Travel to ${esc(C.formatBound(ev.d))} →</button></div>`;
     h += `<button class="btn-wide" data-act="clear">← Return to the atlas</button>`;
     return h;
@@ -223,11 +247,11 @@ IMP.Panels = (function () {
     const t = s.t, rec = L.records[code], st = L.stateAt(code, t);
     const f = IMP.GlobeView.featByKey(code), name = rec ? rec.name : (f ? f.properties.name : code);
     head('A PLACE THROUGH TIME', name, fmtNow(t));
-    if (!rec) return `<div class="card"><p>No ledger record for this polygon.</p></div><button class="btn-wide" data-act="clear">← Return to Global Overview</button>`;
+    if (!rec) return `<div class="card"><p>No ledger record for this polygon.</p></div><button class="btn-wide" data-act="clear">← Return to stories</button>`;
     let h = `<div class="card ${st && st.kind === 'war' ? 'war' : 'dark'}"><div class="lbl-k"><span>STATUS ON ${fmtNow(t)}</span>${powerPill(st)}</div>
-      <p>${st ? esc(st.role) : (C.yearOf(t) < HANDOFF ? 'The ledger opens on 1 Jan 1899 — before then this ground belongs to the Atlas sketch.' : 'No record at this date.')}</p>
+      <p>${st ? esc(st.role) : (C.yearOf(t) < HANDOFF ? 'The ledger opens on 1 Jan 1899. Earlier layers show historical regions and representative locations.' : 'No record at this date.')}</p>
       ${st ? `<div class="meta" style="margin-top:5px">${esc(L.KIND_LABEL[st.kind] || st.kind)} · since ${esc(C.formatBound(st.from))}${st.co ? ' · jointly with ' + esc(E[st.co].shortName) : ''}</div>` : ''}</div>`;
-    const nestedHere = A.polities.filter(p => A.polityActive(p, t) && A.nestedAt(p, t) && f && d3.geoContains(f, [p.lbl.lng, p.lbl.lat]));
+    const nestedHere = A.polities.filter(p => A.polityActive(p, t) && A.nestedAt(p, t) && f && d3.geoContains(f, IMP.GlobeView.reference(p,t).center));
     if (nestedHere.length) h += `<div><div class="lbl-k ivory">POLITIES PERSISTING WITHIN</div><div class="chips">${nestedHere.map(p => `<button data-act="sel" data-type="polity" data-id="${p.id}">${esc(p.n)}</button>`).join('')}</div></div>`;
     h += `<div><div class="lbl-k ivory">SOVEREIGNTY LOG (1899 → 6 MAR 1957)</div><div class="log">${rec.spans.map(sp => {
       const now = t >= sp.start && t < sp.end;
@@ -235,14 +259,14 @@ IMP.Panels = (function () {
       const toTxt = !sp.openEnd ? C.formatBound(sp.to)
         : sp.end === Infinity ? '6 Mar 1957'
         : C.formatDate(sp.end - 0.5 / 365).replace(/ (\w)(\w+) /, (m, a, b) => ` ${a}${b.toLowerCase()} `);
-      return `<div class="card ${now ? 'now' : ''}" data-act="time" data-t="${Math.max(sp.start + 0.001, Math.min(C.END, sp.end - 0.002))}" style="cursor:pointer">
+      return `<div tabindex="0" role="button" class="card ${now ? 'now' : ''}" data-act="time" data-t="${Math.max(sp.start + 0.001, Math.min(C.END, sp.end - 0.002))}" style="cursor:pointer">
         <div class="log-h"><b>${esc(C.formatBound(sp.from))} – ${esc(toTxt)}</b><span>${esc(who)}</span></div>
-        <div class="k">${esc(L.KIND_LABEL[sp.kind] || sp.kind)}</div><div style="font-size:11px;margin-top:2px">${esc(sp.role)}</div></div>`;
+        <div class="k">${esc(L.KIND_LABEL[sp.kind] || sp.kind)}</div><div style="font-size:14px;margin-top:2px">${esc(sp.role)}</div></div>`;
     }).join('')}</div></div>`;
     h += '<div class="btn-row">';
     if (st && E[st.power]) h += `<button class="btn-wide brass" data-act="empire" data-id="${st.power}">Inspect governing power: ${esc(E[st.power].shortName)} →</button>`;
     else if (st && st.prev) h += `<button class="btn-wide" data-act="empire" data-id="${st.prev}">Former ruler: ${esc(E[st.prev].shortName)} →</button>`;
-    h += `<button class="btn-wide" data-act="clear">← Return to Global Overview</button></div>`;
+    h += `<button class="btn-wide" data-act="clear">← Return to stories</button></div>`;
     return h;
   }
 
@@ -262,7 +286,7 @@ IMP.Panels = (function () {
       <div><div class="meta">METROPOLE CAPITAL</div><div style="font:700 12px var(--mono)">${esc(emp.capital.name)} (${emp.capital.lat.toFixed(1)}°, ${emp.capital.lng.toFixed(1)}°)</div></div></div>
       <div style="text-align:right"><div class="meta">PEAK EXTENT</div><div style="font:600 11px var(--mono);color:var(--brass)">${esc(emp.peakArea)}</div></div></div>`;
     h += `<div><div class="lbl-k">IMPERIAL ARCHITECTURE (1899–1957)</div><p>${esc(emp.summary)}</p></div>`;
-    h += `<div class="card brass"><div class="lbl-k">STATUS ON 6 MARCH 1957</div><p style="font-size:11px">${esc(emp.status1957)}</p></div>`;
+    h += `<div class="card brass"><div class="lbl-k">STATUS ON 6 MARCH 1957</div><p style="font-size:14px">${esc(emp.status1957)}</p></div>`;
     h += `<div><div class="lbl-k rose">MAJOR COLONIAL WARS & SUPPRESSIONS</div><ul class="list">${emp.conflicts.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`;
     if (y >= HANDOFF) {
       h += `<div><div class="lbl-k ivory"><span>HELD ON ${fmtNow(t)} (${held.length})</span><span>click to fly</span></div>${held.length
@@ -271,22 +295,22 @@ IMP.Panels = (function () {
       if (freed.length) h += `<div><div class="lbl-k amber">INDEPENDENT FROM ${esc(emp.shortName.toUpperCase())} BY ${fmtNow(t)}</div><div class="chips">${freed.map(x =>
         `<button class="amber" data-act="sel" data-type="territory" data-id="${esc(x.r.code)}">★ ${esc(x.r.name)} (${esc(C.formatBound(x.st.indep || x.st.from))})</button>`).join('')}</div></div>`;
     } else {
-      h += `<div class="card"><div class="lbl-k ivory">BEFORE THE LEDGER</div><p style="font-size:11px">Precise holdings begin on 1 Jan 1899. <button class="chip-btn" data-act="time" data-t="${C.sampleOfYear(1899)}">Go to 1899 →</button></p></div>`;
+      h += `<div class="card"><div class="lbl-k ivory">BEFORE THE LEDGER</div><p style="font-size:14px">Precise holdings begin on 1 Jan 1899. <button class="chip-btn" data-act="time" data-t="${C.sampleOfYear(1899)}">Go to 1899 →</button></p></div>`;
     }
     if (preds.length) h += `<div><div class="lbl-k ivory">ATLAS-ERA PREDECESSORS</div><div class="chips">${preds.map(p =>
       `<button class="${A.polityActive(p, t) ? '' : 'dim'}" data-act="sel" data-type="polity" data-id="${p.id}">${esc(p.n)} · ${p.s <= 800 ? '800' : p.s}–${p.e}</button>`).join('')}</div></div>`;
-    h += `<button class="btn-wide" data-act="clear">← Return to Global Overview</button>`;
+    h += `<button class="btn-wide" data-act="clear">← Return to stories</button>`;
     return h;
   }
 
   function auditDossier() {
     const list = IMP.App.audit || [];
-    head('RECORDS CHECK // ATLAS NOTES', 'Data notes', `${list.filter(x => x.level === 'error').length} ERR`);
+    head('RECORDS CHECK · ATLAS NOTES', 'Data notes', `${list.filter(x => x.level === 'error').length} ERR`);
     const by = lv => list.filter(x => x.level === lv);
     const sec = (lv, title, cls) => by(lv).length ? `<div><div class="lbl-k ${cls}">${title} (${by(lv).length})</div><ul class="list audit-list">${by(lv).map(x => `<li class="${lv}">${esc(x.msg)}</li>`).join('')}</ul></div>` : '';
-    return `<p style="font-size:11px">Checks run on every load: overlapping or inverted spans, unknown powers, gaps inside a record, dead links between the Atlas and the ledger, malformed rings, and polygons with no record.</p>`
+    return `<p style="font-size:14px">Checks run on every load: overlapping or inverted spans, unknown powers, gaps inside a record, dead links between the Atlas and the ledger, malformed rings, and polygons with no record.</p>`
       + (sec('error', 'ERRORS', 'rose') + sec('warn', 'WARNINGS', 'amber') + sec('info', 'KNOWN LIMITS', 'ivory') || '<div class="card"><p>No findings.</p></div>')
-      + `<button class="btn-wide" data-act="clear">← Return to Global Overview</button>`;
+      + `<button class="btn-wide" data-act="clear">← Return to stories</button>`;
   }
 
   function renderDossier() {
@@ -298,9 +322,13 @@ IMP.Panels = (function () {
     else if (s.sel && s.sel.type === 'event') h = eventDossier(A.byId['event:' + s.sel.id], s);
     else if (s.sel && s.sel.type === 'territory') h = territoryDossier(s.sel.id, s);
     else if (s.empire) h = empireDossier(E[s.empire], s);
+    else if (s.sel?.type==='city') h=city(A.byId['city:'+s.sel.id]);
     else h = overview(s);
+    const ref={'event:norse_1021':6,'event:rome_800':7,'event:st_albans':3,'event:lanse_aux_meadows':1,'route:r_qhapaq':4,'territory:288':5}[s.sel?.type+':'+s.sel?.id];
+    if(ref!=null) h+=reference(ref);
+    if(!s.sel&&!s.empire&&!s.view) h+=reference(s.story);
     setHTML(body, h);
   }
 
-  return { renderIndex, renderDossier, yrs, empPill, powerPill, routeTouches, territoryAt, esc };
+  return { renderIndex, stories, renderDossier, yrs, empPill, powerPill, routeTouches, territoryAt, esc };
 })();

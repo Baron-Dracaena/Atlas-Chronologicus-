@@ -1,0 +1,29 @@
+# Atlas Chronologicus · illustrated edition
+
+Open **index.html** locally in a modern browser. Keep the css and js folders beside it. All runtime libraries, maps and illustrations are included. Reading external references requires a connection.
+
+## Exploring
+
+* Choose **Go to region → Europe** or narrow the view to the British Isles, Central Europe, Iberia, Italy or the Balkans. Scroll or pinch to zoom. Drag to rotate the globe or pan the Equal Earth map. Use **0** to reset the camera and **F** to expand the map.
+* Press **/** to search. Typing searches across years within the selected category. Clear the field to restore the date filter. Bookmark entries to save them in this browser. Share copies the current URL including the date, projection, camera and selection. A local file link only works where that file exists.
+* Enter a year, scrub the timeline, or step through the chronicle. Year selection normally shows 31 December. Event records can place the cursor earlier in a year. The timeline ends on 6 March 1957.
+* The reader contains six illustrated stories. Its date identifies the story. The large date on the timeline identifies the map. Use **Explore** in a story to travel to its period. Illustrations are contemporary AI-generated interpretations.
+* The globe and flat map use the same vector layers. The globe projects spherical coordinates orthographically. Coastlines use Natural Earth via World Atlas at 1:110m, switching to 1:50m on closer views. Click a route to read its story, then select a named end to center it.
+
+## Interpreting the map
+
+The atlas has at least one mapped region for 259 of 329 peoples and polities. Select a region to see its source date. Cliopatria intervals take priority, followed before 1899 by 21 reference snapshots. A snapshot can predate the selected year by decades. A diamond is a representative location. Where another date has a mapped region, the entry offers a button to visit it. Soft shading indicates approximate coverage. From 1899 the separate ledger uses modern reference outlines for orientation.
+
+Choose **Go to region → Arctic** or **Antarctica** and select the compass rose to read a polar history. The same stories are available through Help. Use **Layers → Relief, rivers & ice** to toggle modern physical context, including two ocean depth contours.
+
+[Sources and licenses](js/basemaps/SOURCES.md) · [1508 evidence review](js/basemaps/COVERAGE.md) · [Annual coverage](js/basemaps/coverage.csv)
+
+The 54 route records have 64 named ends. Some indicate regional locations, hypotheses or partial tracks. Dotted and solid lines are schematic. Nearby entries are suggested by geographic proximity alone.
+
+## Verification
+
+The index contains 329 peoples and polities including overlays, 54 routes, 120 cities, 227 events, 176 territories and 18 powers. The in-app **Data notes** check inspects dates, shape validity and links. Its 27 informational notices identify missing modern records or coverage limits. Passing the structural checks does not authenticate all historical claims.
+
+Local checks in headless Edge covered all 924 record renderers, the reference layers, saved event reload, playback, region navigation, both projections and layout widths from 320 to 1860 CSS pixels. Touch gestures still warrant a physical-device check.
+
+Run `node boundary-audit.cjs` from the atlas folder to check every year. Adding `--report` regenerates the coverage files.

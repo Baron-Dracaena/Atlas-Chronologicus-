@@ -1,338 +1,238 @@
-/* ============================================================
-   APP — one state object, one render pipeline.
-     setTime / select / setEmpire / toggles  →  state  →  schedule()
-     schedule() batches into a single animation frame:
-       header telemetry · epoch banner · era bar · index · dossier · globe
-   Deep links:  #t=1947.62&sel=territory:356&emp=UK
-   ============================================================ */
-window.IMP = window.IMP || {};
-IMP.App = (function () {
-  const C = IMP.Chronos, A = IMP.Atlas, L = IMP.Ledger, E = IMP.EMPIRES, GV = IMP.GlobeView, P = IMP.Panels;
-  const HANDOFF = IMP.HANDOFF, MIN = C.MIN_YEAR, MAX = C.END;
-  const $ = s => document.querySelector(s);
-
-  const state = {
-    t: C.sampleOfYear(800), sel: null, empire: null, view: null,
-    tab: 'year', phase: 'ALL', query: '', arcs: innerWidth > 760, routes: true, spinning: false, playing: false, mapMode: '3d'
-  };
-  const app = { state, audit: [] };
-
-  /* ---------- scheduling ---------- */
-  let queued = false, lastGlobe = 0, lastMap = 0, lastPanels = 0, lastEra = null;
-  const diag = { renders: 0, ms: 0 };
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      const a = performance.now();
-      renderChrome();
-      /* while playing, the panels (heavier, and under the pointer) refresh at
-         ~4 Hz and the globe at ~11 Hz; the final frame always renders both */
-      let deferred = false;
-      if (!state.playing || a - lastPanels > 250) { lastPanels = a; P.renderIndex(); P.renderDossier(); } else deferred = true;
-      if (state.mapMode === '3d') {
-        if (!state.playing || a - lastGlobe > 90) { lastGlobe = a; GV.render(); } else deferred = true;
+IMP.App = (function(){
+  const A=IMP.Atlas,C=IMP.Chronos,L=IMP.Ledger,M=IMP.Map2D,P=IMP.Panels;
+  const $=id=>document.getElementById(id), body=document.body, narrow=matchMedia('(max-width:1150px)');
+  const s={t:C.sampleOfYear(800),sel:null,empire:null,view:null,tab:'all',current:true,query:'',story:0,saved:[],
+    mapMode:'3d',playing:false,spinning:false,areas:true,terrain:true,grid:true,routes:true,labels:true,cities:false,arcs:false};
+  const storeKey='atlas.saved.v1';
+  const key=()=>s.empire?'empire:'+s.empire:s.sel?s.sel.type+':'+s.sel.id:'';
+  const has=(type,id)=>!!(type==='territory'?Object.hasOwn(L.records,id):type==='empire'?Object.hasOwn(IMP.EMPIRES,id):A.byId[type+':'+id]);
+  try{
+    const items=JSON.parse(localStorage.getItem(storeKey));
+    if(Array.isArray(items))s.saved=items.filter(x=>typeof x==='string'&&has(...x.split(':')));
+  }catch{}
+  let timer,playTimer,returnPanels,toastTimer;
+  function toast(text){
+    $('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>$('toast').hidden=true,2600);
+  }
+  function url(){
+    const h=new URLSearchParams({t:s.t.toFixed(8),map:s.mapMode,story:s.story});
+    if(key())h.set('sel',key());
+    h.set('v','2');
+    h.set('at',Object.values(M.camera).map(v=>v.toFixed(3)).join(','));
+    h.set('layers',Array.from(document.querySelectorAll('[data-layer]:checked'),e=>e.dataset.layer).join(','));
+    return location.href.split('#')[0]+'#'+h;
+  }
+  function schedule(){
+    const y=C.yearOf(s.t), ev=A.lastEventBefore(s.t),story=!key()&&!s.view;
+    $('reference').textContent=s.t<IMP.HANDOFF?'Map sources · '+C.yearOf(s.t)+' ⓘ':'Ledger & regions ⓘ';
+    $('reference').hidden=!s.areas;
+    document.querySelector('.legend').hidden=!s.routes&&!s.areas;
+    document.querySelector('.legend span').hidden=!s.areas;
+    document.querySelector('.locator').hidden=!s.areas;
+    document.querySelectorAll('.legend span:nth-child(n+3)').forEach(el=>el.hidden=!s.routes);
+    $('series').textContent=story?'Featured story  ·  '+(s.story+1)+' of '+P.stories.length:'';
+    $('art').hidden=$('pages').hidden=!story;$('back').hidden=story;
+    $('bookmark').hidden=!key();
+    $('bookmark').setAttribute('aria-pressed',s.saved.includes(key()));
+    $('bookmark').title=s.saved.includes(key())?'Remove bookmark':'Save entry';
+    $('bookmark').setAttribute('aria-label',$('bookmark').title);
+    $('saved').setAttribute('aria-pressed',s.tab==='saved'&&!body.classList.contains('noIndex'));
+    Array.from($('dots').children).forEach((el,i)=>el.setAttribute('aria-current',i===s.story));
+    $('sphere').setAttribute('aria-pressed',s.mapMode==='3d');
+    $('flat').setAttribute('aria-pressed',s.mapMode==='2d');
+    document.querySelectorAll('[data-layer]').forEach(el=>{el.checked=s[el.dataset.layer];el.disabled=el.dataset.layer==='spinning'&&s.mapMode==='2d'});
+    if(document.activeElement!==$('year'))$('year').value=y;
+    $('stamp').textContent=C.formatDate(s.t).replace(String(y),'');
+    $('time').value=y;$('time').style.setProperty('--progress',100*(y-800)/1157+'%');
+    $('era').value=A.eraAt(s.t).y;
+    if(ev){
+      $('moment').innerHTML='<b>'+C.formatBound(ev.d)+'</b>'+P.esc(ev.n);
+      $('moment').title=ev.n;$('moment').dataset.id=ev.id;
+    }
+    $('play').querySelector('use').setAttribute('href',s.playing?'#i-pause':'#i-play');
+    $('play').title=s.playing?'Pause':'Play timeline';$('play').setAttribute('aria-label',$('play').title);
+    P.renderIndex();P.renderDossier();M.render();
+    clearTimeout(timer);timer=setTimeout(()=>{try{history.replaceState(null,'',url())}catch{}},250);
+  }
+  function panel(side,show){
+    returnPanels=null;
+    body.classList.toggle('no'+side,!show);
+    if(show&&narrow.matches)body.classList.add(side==='Reader'?'noIndex':'noReader');
+    $('focus').setAttribute('aria-pressed',body.classList.contains('noReader')&&body.classList.contains('noIndex'));
+    $('options').hidden=true;
+    $('saved').setAttribute('aria-pressed',s.tab==='saved'&&!body.matches('.noIndex'));
+  }
+  function layout(){panel('Index',!narrow.matches);panel('Reader',!narrow.matches)}
+  function full(){
+    if(body.matches('.noReader.noIndex')){
+      if(returnPanels!==null)body.className=returnPanels;
+      else if(narrow.matches)panel('Reader',true);else layout();
+      returnPanels=null;
+    }else{ returnPanels=body.className;body.classList.add('noReader','noIndex') }
+    $('focus').setAttribute('aria-pressed',body.matches('.noReader.noIndex'));
+  }
+  function pause(){s.playing=false;clearInterval(playTimer)}
+  function clear(){s.sel=s.view=s.empire=null;$('reading').scrollTop=0}
+  function setTime(t,keep=false){
+    if(!Number.isFinite(t))return;
+    pause();s.t=Math.min(C.END,Math.max(800,t));if(!keep){clear();s.story=Math.max(0,P.stories.findLastIndex(a=>a[1]<=s.t))}
+    schedule();
+  }
+  function select(sel,opts={}){
+    if(!sel||!has(sel.type,sel.id))return;
+    pause();clear();s.spinning=false;
+    const {type,id}=sel,p=A.byId[type+':'+id];s.sel=sel;
+    if(type==='empire'){
+      s.empire=id;s.sel=null;const c=IMP.EMPIRES[id].capital;
+      if(opts.fly!==false)M.locate(c.lng,c.lat,1.45);
+    }else if(type==='territory'){
+      if(!opts.keep&&!L.stateAt(id,s.t))s.t=IMP.HANDOFF;
+      s.areas=true;
+      const f=IMP.GlobeView.features.find(f=>f.__key===id);
+      if(opts.fly!==false&&f)M.focus(f);
+    }else{
+      if(!opts.keep){
+        if(type==='event')s.t=p.t;
+        else if(C.yearOf(s.t)<p.s||C.yearOf(s.t)>p.e)s.t=C.sampleOfYear(Math.max(800,p.s));
       }
-      if (state.mapMode === '2d' && (!state.playing || a - lastMap > 250)) { lastMap = a; IMP.Map2D.render(); }
-      if (deferred) setTimeout(schedule, 95);
-      diag.renders++; diag.ms = performance.now() - a;
-      syncHash();
-      if (!$('#diag').classList.contains('hidden')) renderDiag();
-    });
+      if(type==='route')s.routes=true;
+      if(type==='event'&&p.y>=800)s.story=Math.max(0,P.stories.findLastIndex(a=>a[1]<=p.y));
+      if(type==='polity')s.areas=true;
+      if(opts.fly!==false)M.focus(p);
+    }
+    panel('Reader',true);schedule();
   }
-
-  /* D — health readout (from the earlier Atlas.js engine): these must not climb. */
-  function renderDiag() {
-    let meshes = 0; GV.globe.scene().traverse(o => { if (o.__globeObjType === 'polygon') meshes++; });
-    $('#diag').textContent =
-      `renders    ${diag.renders}\nlast frame ${diag.ms.toFixed(1)} ms\nDOM nodes  ${document.getElementsByTagName('*').length}\n` +
-      `polygons   ${GV.globe.polygonsData().length} (${meshes} meshes)\nlabels     ${document.querySelectorAll('#labelLayer .gl').length}\n` +
-      `zoom       ${GV.zoomK().toFixed(2)}×\naudit      ${app.audit.length} findings`;
+  function step(dir){
+    const current=s.sel?.type==='event'?A.events.indexOf(A.byId[key()]):-1;
+    const ev=current>=0?A.events[current+dir]:dir>0?A.events.find(e=>e.t>s.t):A.events.findLast(e=>e.t<s.t);
+    if(ev)select({type:'event',id:ev.id});else toast(dir>0?'Last event reached':'First event reached');
   }
-
-  /* ↑/↓ — step through the polities alive this year (Atlas.js). */
-  function stepPolity(dir) {
-    const live = A.polities.filter(p => A.polityActive(p, state.t));
-    if (!live.length) return;
-    const at = state.sel && state.sel.type === 'polity' ? live.findIndex(p => p.id === state.sel.id) : -1;
-    const next = live[(at + dir + live.length) % live.length];
-    select({ type: 'polity', id: next.id });
-    openPanel('dossierPanel');
-  }
-
-  /* ---------- time ---------- */
-  function setTime(t) {
-    const prevY = C.yearOf(state.t);
-    state.t = Math.max(MIN, Math.min(MAX, t));
-    const y = C.yearOf(state.t);
-    if (prevY < HANDOFF && y >= HANDOFF) GV.startWave();
-    schedule();
-  }
-  const stepYears = n => setTime(C.sampleOfYear(Math.min(1957, Math.max(MIN, C.yearOf(state.t) + n))));
-
-  /* Playback with time dilation: centuries race, the dense
-     twentieth-century record slows to a readable pace. */
-  function speedAt(t) {
-    if (t >= HANDOFF) return 2.2;
-    return 6 + 24 / (1 + Math.exp((t - 1700) / 70));
-  }
-  let raf = null, lastT = 0;
-  function togglePlay(force) {
-    state.playing = force !== undefined ? force : !state.playing;
-    $('#playIcon').textContent = state.playing ? '⏸' : '▶';
-    $('#playLbl').textContent = state.playing ? 'PAUSE' : 'PLAY THE CHRONICLE';
-    cancelAnimationFrame(raf);
-    if (state.playing) {
-      if (state.t >= MAX - 1e-6) state.t = C.sampleOfYear(800);
-      lastT = performance.now();
-      const step = now => {
-        if (!state.playing) return;
-        const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
-        const next = state.t + dt * speedAt(state.t);
-        if (next >= MAX) { setTime(MAX); togglePlay(false); return; }
-        setTime(next);
-        raf = requestAnimationFrame(step);
-      };
-      raf = requestAnimationFrame(step);
-    } else schedule();
-  }
-
-  /* ---------- selection ---------- */
-  function select(sel, opts = {}) {
-    state.view = null;
-    if (!sel) { state.sel = null; schedule(); return; }
-    state.sel = sel;
-    if (sel.type === 'polity') {
-      const p = A.byId['polity:' + sel.id];
-      if (!p) { state.sel = null; return schedule(); }
-      if (!A.polityActive(p, state.t) && opts.travel !== false) setTime(C.sampleOfYear(Math.min(p.e, p.s + 1)));
-      if (opts.fly !== false) GV.flyToBox(p.bbox, 900);
-    } else if (sel.type === 'route') {
-      const r = A.byId['route:' + sel.id];
-      if (!r) { state.sel = null; return schedule(); }
-      if (!A.routeActive(r, state.t) && opts.travel !== false) setTime(C.sampleOfYear(Math.min(r.e, r.s + 1)));
-      if (opts.fly !== false) GV.flyToBox(r.bbox, 900);
-    } else if (sel.type === 'event') {
-      const ev = A.byId['event:' + sel.id];
-      if (!ev) { state.sel = null; return schedule(); }
-      if (opts.travel !== false) setTime(ev.t);
-      if (opts.fly !== false && ev.lat !== undefined) GV.flyTo(ev.lat, ev.lng, 2.3, 900);
-    } else if (sel.type === 'territory') {
-      if (C.yearOf(state.t) < HANDOFF && opts.travel !== false) setTime(C.sampleOfYear(HANDOFF));
-      if (opts.fly !== false) GV.flyToFeatureKey(sel.id);
+  function togglePlay(){
+    if(s.playing)pause();
+    else{
+      clear();s.playing=true;if(s.t>=C.END)s.t=800;
+      if(narrow.matches)layout();
+      playTimer=setInterval(()=>{
+        const speed=parseFloat($('speed').value);
+        s.t=Math.min(C.END,s.t+(s.t<1899?3:1/6)*speed);
+        const i=P.stories.findLastIndex(a=>a[1]<=s.t);if(i!==s.story){s.story=i;$('reading').scrollTop=0}
+        if(s.t>=C.END)pause();schedule();
+      },180);
     }
     schedule();
   }
-  function setEmpire(id, opts = {}) {
-    state.view = null; state.sel = null;
-    state.empire = id && state.empire !== id ? id : (opts.keep && id ? id : null);
-    if (state.empire && opts.fly !== false) { const c = E[state.empire].capital; GV.flyTo(c.lat * 0.65, c.lng, 1.95, 1100); }
-    schedule();
+  function story(i){
+    clear();s.story=(i+P.stories.length)%P.stories.length;panel('Reader',true);schedule();
   }
-  function clearAll() { state.sel = null; state.empire = null; state.view = null; schedule(); }
-
-  /* ---------- chrome ---------- */
-  const fmtUp = t => C.formatDate(t).toUpperCase();
-  function renderChrome() {
-    const t = state.t, y = C.yearOf(t), ledger = y >= HANDOFF;
-    const slider = $('#slider');
-    if (document.activeElement !== slider || state.playing) slider.value = Math.min(1957, y);
-    $('#badgeYear').textContent = y;
-    $('#mDate').textContent = fmtUp(t);
-    $('#dateReadout').textContent = fmtUp(t);
-    $('#liveDot').classList.toggle('sketch', !ledger);
-    $('#mLayer').textContent = ledger ? 'DATED SOVEREIGNTY' : 'HISTORICAL RECONSTRUCTION';
-    if (ledger) {
-      const tl = L.tally(t);
-      $('#mAK').textContent = 'PEOPLES & POLITIES'; $('#mA').textContent = `${tl.empiresActive} POWERS`;
-      $('#mBK').textContent = 'PLACES UNDER RULE'; $('#mB').textContent = `${tl.colonized} PLACES`;
-      $('#mCK').textContent = 'NEWLY INDEPENDENT'; $('#mC').textContent = `${tl.decolonized} NATIONS`;
-    } else {
-      $('#mAK').textContent = 'PEOPLES & POLITIES'; $('#mA').textContent = A.polities.filter(p => A.polityActive(p, t)).length;
-      $('#mBK').textContent = 'JOURNEYS TO TRACE'; $('#mB').textContent = A.routes.filter(r => A.routeActive(r, t)).length;
-      $('#mCK').textContent = 'CHRONICLE ENTRIES'; $('#mC').textContent = A.events.filter(ev => ev.t <= t).length;
-    }
-    const era = A.eraAt(t), ev = A.lastEventBefore(t);
-    $('#epBadge').textContent = era.badge;
-    $('#epTitle').textContent = era.title;
-    $('#epDesc').textContent = era.desc || (ev ? `${C.formatBound(ev.d)} · ${ev.n}` : '');
-    if (lastEra !== era) { if (lastEra) { const el = $('#epochToast'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } lastEra = era; }
-    document.querySelectorAll('#eraBar button').forEach(b => b.classList.toggle('on', b.dataset.key === (t >= MAX - 1e-6 ? 'end' : String(era.t) + era.src)));
-    const tick = $('#ticker');
-    if (ev) { tick.textContent = `${C.formatBound(ev.d)} · ${ev.n}`; tick.classList.toggle('fresh', t - ev.t < (ev.t < HANDOFF ? 8 : 1.5)); }
-    $('#btnArcs').classList.toggle('on', state.arcs);
-    $('#btnRoutes').classList.toggle('on', state.routes);
-    document.body.classList.toggle('view-2d', state.mapMode === '2d');
-    $('#btn2d').classList.toggle('on', state.mapMode === '2d'); $('#btn2d').setAttribute('aria-pressed', state.mapMode === '2d');
-    $('#btn3d').classList.toggle('on', state.mapMode === '3d'); $('#btn3d').setAttribute('aria-pressed', state.mapMode === '3d');
-    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
-    const ab = $('#auditBadge'), errs = app.audit.filter(x => x.level === 'error').length, warns = app.audit.filter(x => x.level === 'warn').length;
-    ab.textContent = errs ? `AUDIT ✕ ${errs}` : `AUDIT ✓${warns ? ' · ' + warns + ' warn' : ''}`;
-    ab.className = 'audit-badge ' + (errs ? 'err' : 'ok');
+  function filter(tab){
+    s.tab=tab;s.query=$('query').value='';s.current=tab!=='saved'&&tab!=='power';
+    $('results').scrollTop=0;panel('Index',true);schedule();
   }
-
-  function buildTimeline() {
-    const pct = t => ((t - MIN) / (1957 - MIN)) * 100;
-    const ticks = $('#evTicks');
-    ticks.innerHTML = A.events.map(ev => `<i class="${ev.src === 'ledger' ? 'ledger' : ''}" style="left:${Math.min(100, pct(ev.t)).toFixed(2)}%"></i>`).join('');
-    const hp = pct(HANDOFF);
-    /* the thumb's travel is inset by its radius; keep the marker on the true 1899 */
-    $('#handoffMark').style.left = `calc(10px + (100% - 20px) * ${(hp / 100).toFixed(4)})`;
-    $('#slider').style.setProperty('--track', `linear-gradient(90deg, rgba(212,175,55,.18) 0%, rgba(212,175,55,.42) ${hp}%, rgba(52,211,153,.45) ${hp}%, rgba(251,191,36,.7) 100%)`);
-    const bar = $('#eraBar');
-    bar.innerHTML = A.eras.filter(e => e.t < 1957).map(e => `<button data-key="${e.t}${e.src}" data-t="${C.sampleOfYear(e.y)}" class="${e.src === 'ledger' ? 'ledger' : ''}">${e.y} · ${P.esc(e.n)}</button>`).join('')
-      + `<button data-key="end" data-t="${MAX}" class="star">★ 6 Mar 1957: Ghana</button>`;
-    bar.querySelectorAll('button').forEach(b => { b.onclick = () => { togglePlay(false); setTime(+b.dataset.t); }; });
-    const sel = $('#selTheatre');
-    sel.innerHTML = '<option value="">Jump to a region…</option>' + A.views.map((v, i) => `<option value="${i}">${P.esc(v.n)}</option>`).join('');
-    sel.onchange = () => { if (sel.value !== '') GV.flyToBox(A.views[+sel.value].b, 1100); sel.value = ''; };
-  }
-
-  /* ---------- wiring ---------- */
-  function wire() {
-    const slider = $('#slider');
-    slider.addEventListener('input', () => { togglePlay(false); setTime(C.sampleOfYear(+slider.value)); });
-    $('#btnPlay').onclick = () => togglePlay();
-    $('#btnAccra').onclick = accra;
-    $('#btn2d').onclick = () => { state.mapMode = '2d'; GV.globe.controls().autoRotate = false; state.spinning = false; $('#spinLbl').textContent = 'Globe: still'; schedule(); };
-    $('#btn3d').onclick = () => { state.mapMode = '3d'; schedule(); };
-    $('#mapControls').addEventListener('click', e => {
-      const b = e.target.closest('[data-map-zoom]'); if (!b || state.mapMode !== '3d') return;
-      if (b.dataset.mapZoom === 'fit') GV.flyTo(18, 14, 2.15, 850);
-      else { const pov = GV.globe.pointOfView(); GV.flyTo(pov.lat, pov.lng, Math.max(.52, Math.min(3.5, pov.altitude * (b.dataset.mapZoom === 'in' ? .78 : 1.28))), 350); }
-    });
-    $('#btnArcs').onclick = () => { state.arcs = !state.arcs; schedule(); };
-    $('#btnRoutes').onclick = () => { state.routes = !state.routes; schedule(); };
-    $('#btnSpin').onclick = () => {
-      state.spinning = !state.spinning; GV.globe.controls().autoRotate = state.spinning;
-      $('#spinLbl').textContent = state.spinning ? 'Globe: turning' : 'Globe: still'; $('#btnSpin').classList.toggle('on', state.spinning);
+  function wire(){
+    $('time').oninput=e=>setTime(C.sampleOfYear(+e.target.value));
+    $('year').onchange=e=>{const y=+e.target.value;if(Number.isInteger(y)&&y>=800&&y<=1957)setTime(C.sampleOfYear(y));else e.target.value=C.yearOf(s.t)};
+    $('year').onfocus=e=>e.target.select();$('year').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+    $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=togglePlay;
+    $('moment').onclick=()=>select({type:'event',id:$('moment').dataset.id});
+    const position=y=>(y-800)/1157*100+'%';
+    $('ticks').innerHTML=A.events.map(e=>`<i style="left:${position(e.y)}"></i>`).join('');
+    $('years').innerHTML=Array.from({length:13},(_,i)=>i===12?1957:800+i*100).map(y=>`<span style="left:${position(y)}">${y}</span>`).join('');
+    for(const era of A.eras)$('era').add(new Option(era.y+' · '+era.title,era.y));
+    $('era').onchange=e=>setTime(C.sampleOfYear(+e.target.value));
+    $('region').add(new Option('Go to region',''));
+    A.views.forEach((v,i)=>$('region').add(new Option(v.n,i)));
+    $('region').add(new Option('Arctic · North Pole','north'));
+    $('region').add(new Option('Antarctica · South Pole','south'));
+    $('region').onchange=e=>{
+      const v=e.target.value;if(v==='')return;
+      s.spinning=false;
+      if(v==='north'||v==='south'){
+        const north=v==='north';
+        M.locate(north?-55:0,(north?1:-1)*(s.mapMode==='2d'?77:90),s.mapMode==='2d'?3.2:2);
+      }else M.fitBox(A.views[v].b);
+      e.target.value='';schedule();
     };
-    $('#btnReset').onclick = () => { clearAll(); GV.flyTo(18, 14, 2.15, 1000); };
-    $('#btnClear').onclick = clearAll;
-    $('#auditBadge').onclick = () => { state.view = 'audit'; openPanel('dossierPanel'); schedule(); };
-    document.querySelectorAll('.tabs button').forEach(b => { b.onclick = () => { state.tab = b.dataset.tab; schedule(); }; });
-    const search = $('#search');
-    search.addEventListener('input', () => { state.query = search.value; if (state.query && state.tab === 'year' && C.yearOf(state.t) < HANDOFF) state.tab = 'all'; schedule(); });
-    search.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { const first = $('#indexBody [data-act]'); if (first) first.click(); search.blur(); }
-      if (e.key === 'Escape') { search.value = ''; state.query = ''; schedule(); search.blur(); }
-    });
-    document.querySelectorAll('.mobile-toggles button').forEach(b => { b.onclick = () => openPanel(b.dataset.panel, true); });
-
-    /* one delegated handler for every data-act element in both panels */
-    const onAct = e => {
-      const el = e.target.closest('[data-act]');
-      if (!el) return;
-      const act = el.dataset.act;
-      if (act === 'sel') { select({ type: el.dataset.type, id: el.dataset.id }); openPanel('dossierPanel'); }
-      else if (act === 'empire') { setEmpire(el.dataset.id, { keep: true }); openPanel('dossierPanel'); }
-      else if (act === 'time') { togglePlay(false); setTime(+el.dataset.t); }
-      else if (act === 'phase') { state.phase = el.dataset.id === 'ALL' ? 'ALL' : +el.dataset.id; schedule(); }
-      else if (act === 'clear') clearAll();
-      else if (act === 'accra') accra();
+    $('filter').onchange=e=>filter(e.target.value);
+    $('scope').onclick=()=>{if(s.query){s.query=$('query').value='';s.current=true}else s.current=!s.current;$('results').scrollTop=0;schedule()};
+    $('query').oninput=e=>{s.query=e.target.value;$('results').scrollTop=0;P.renderIndex()};
+    $('saved').onclick=()=>filter(s.tab==='saved'&&!body.matches('.noIndex')?'all':'saved');
+    $('bookmark').onclick=()=>{
+      const k=key(),saved=s.saved.includes(k);
+      if(!k)return;
+      s.saved=saved?s.saved.filter(v=>v!==k):[...s.saved,k];
+      try{localStorage.setItem(storeKey,JSON.stringify(s.saved));toast(saved?'Bookmark removed':'Saved on this device')}catch{toast('Bookmarks available for this session only')}
+      schedule();
     };
-    ['#indexPanel', '#dossierPanel'].forEach(s => {
-      $(s).addEventListener('click', onAct);
-      $(s).addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-act]')) onAct(e); });
+    document.querySelectorAll('[data-pole]').forEach(btn=>btn.onclick=()=>{$('help').close();IMP.Poles.open(btn.dataset.pole)});
+    $('reference').onclick=$('guide').onclick=()=>$('help').showModal();
+    $('audit').onclick=()=>{clear();s.view='audit';panel('Reader',true);schedule()};
+    $('share').onclick=async()=>{
+      const link=url();
+      try{await navigator.clipboard.writeText(link);toast(location.protocol==='file:'?'Local link copied · works on this computer':'Link copied')}catch{prompt('Copy this link',link)}
+    };
+    $('layers').onclick=()=>$('options').hidden=!$('options').hidden;
+    $('options').onchange=e=>{s[e.target.dataset.layer]=e.target.checked;schedule()};
+    $('openIndex').onclick=()=>panel('Index',true);$('closeIndex').onclick=()=>panel('Index',false);
+    $('closeStory').onclick=()=>panel('Reader',false);$('openStory').onclick=()=>panel('Reader',true);
+    $('focus').onclick=full;$('fit').onclick=()=>{s.spinning=false;M.reset();schedule()};
+    $('zin').onclick=()=>M.zoom(1.32);$('zout').onclick=()=>M.zoom(1/1.32);
+    $('sphere').onclick=()=>{if(s.mapMode==='2d'&&M.camera.z===1&&!key())M.locate(10,17,1);s.mapMode='3d';schedule()};
+    $('flat').onclick=()=>{if(s.mapMode==='3d'&&M.camera.z===1&&!key())M.locate(0,0,1);s.mapMode='2d';s.spinning=false;schedule()};
+    $('earlier').onclick=()=>story(s.story-1);$('later').onclick=()=>story(s.story+1);$('back').onclick=()=>story(s.story);
+    P.stories.forEach((a,i)=>{const b=document.createElement('button');b.title=a[3];b.setAttribute('aria-label',a[3]);b.onclick=()=>story(i);$('dots').append(b)});
+    document.addEventListener('click',e=>{
+      if(!e.target.closest('#layers,#options'))$('options').hidden=true;
+      const b=e.target.closest('[data-act]');if(!b)return;
+      const {act,id,type,t}=b.dataset;
+      if(act==='sel'||act==='empire')select({type:type||'empire',id});
+      if(act==='time')setTime(+t,true);
+      if(act==='outline'){
+        setTime(C.sampleOfYear(+t));
+        select({type:'polity',id},{keep:true});
+        if(narrow.matches)panel('Reader',false);
+      }
+      if(act==='reset'){filter('all');s.current=false;schedule()}
+      if(act==='clear')story(s.story);
+      if(act==='visit'||act==='accra'){
+        $('help').close();const a=P.stories[act==='accra'?5:s.story];
+        s.t=C.sampleOfYear(a[1]);const [kind,code]=a[5][0].split(':');select({type:kind,id:code},{keep:true});
+      }
+      if(act==='end'){
+        const ll=A.byId[key()].ends[+id].ll;M.locate(...ll,4);
+        if(narrow.matches)panel('Reader',false);
+      }
     });
-
-    document.addEventListener('keydown', e => {
-      if ((e.target.tagName === 'INPUT' && e.target.type !== 'range') || e.target.tagName === 'SELECT') return;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        e.preventDefault(); togglePlay(false);
-        const dir = e.key === 'ArrowRight' ? 1 : -1;
-        if (e.altKey) setTime(C.addMonths(state.t, dir));
-        else stepYears(dir * (e.shiftKey ? 10 : 1));
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); stepPolity(e.key === 'ArrowDown' ? 1 : -1); }
-      else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
-      else if (e.key === 'Escape') clearAll();
-      else if (e.key === '/') { e.preventDefault(); search.focus(); }
-      else if (e.key === '0') { clearAll(); GV.flyTo(18, 14, 2.15, 1000); }
-      else if (e.key === 'd' || e.key === 'D') { $('#diag').classList.toggle('hidden'); renderDiag(); }
-    });
-    GV.globe.controls().addEventListener('change', IMP.Labels.poke);
+    document.onkeydown=e=>{
+      if(e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]'))return;
+      if(e.key==='Escape'){
+        if(!$('options').hidden)$('options').hidden=true;
+        else if(returnPanels!==null)full();
+        else if(narrow.matches)layout();
+        else{clear();schedule()}
+        return;
+      }
+      if(e.target.matches('[role=button]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click();return}
+      if(e.target.matches('input,select'))return;
+      const actions={'/':()=>{panel('Index',true);$('query').focus()},f:full,'0':$('fit').onclick,'+':$('zin').onclick,'=':$('zin').onclick,'-':$('zout').onclick,'?':$('guide').onclick};
+      if(actions[e.key]){e.preventDefault();actions[e.key]()}
+    };
+    narrow.onchange=layout;
   }
-
-  function openPanel(id, toggle) {
-    if (!matchMedia('(max-width: 1100px)').matches) return;   // same breakpoint the CSS uses
-    const el = document.getElementById(id), other = document.getElementById(id === 'indexPanel' ? 'dossierPanel' : 'indexPanel');
-    other.classList.remove('open');
-    if (toggle) el.classList.toggle('open'); else el.classList.add('open');
-  }
-
-  function accra() {
-    togglePlay(false);
-    state.empire = null; state.view = null;
-    setTime(MAX);
-    state.sel = { type: 'territory', id: '288' };
-    GV.flyTo(6.5, -0.5, 1.45, 1350);
-    openPanel('dossierPanel');
+  function boot(){
+    layout();M.init($('earth'),s);wire();
+    IMP.Terrain.load().catch(()=>toast('Relief unavailable · rivers and outlines still work'));
+    IMP.App.audit=IMP.Audit(IMP.GlobeView.features);
+    const h=new URLSearchParams(location.hash.slice(1)),t=+h.get('t');
+    if(t>=800&&t<=C.END)s.t=Number.isInteger(t)&&!h.has('at')?C.sampleOfYear(t):t;
+    if(h.get('map')==='2d')s.mapMode='2d';
+    if(P.stories[+h.get('story')])s.story=+h.get('story');
+    const [type,id]=(h.get('sel')||(h.has('emp')?'empire:'+h.get('emp'):'')).split(':');
+    if(has(type,id))select({type,id},{keep:true});
+    if(h.has('layers'))document.querySelectorAll('[data-layer]').forEach(e=>s[e.dataset.layer]=e.dataset.layer==='terrain'&&!h.has('v')||h.get('layers').split(',').includes(e.dataset.layer));
+    if(h.has('at'))M.locate(...h.get('at').split(',').map(Number));
     schedule();
   }
-
-  /* ---------- deep links ---------- */
-  let hashT = null;
-  function syncHash() {
-    clearTimeout(hashT);
-    hashT = setTimeout(() => {
-      const parts = [`t=${state.t.toFixed(3)}`];
-      if (state.sel) parts.push(`sel=${state.sel.type}:${encodeURIComponent(state.sel.id)}`);
-      if (state.empire) parts.push(`emp=${state.empire}`);
-      try { history.replaceState(null, '', '#' + parts.join('&')); } catch (e) { /* file:// in some browsers */ }
-    }, 300);
-  }
-  function readHash() {
-    const h = new URLSearchParams(location.hash.slice(1));
-    const t = parseFloat(h.get('t') || h.get('y'));
-    if (isFinite(t)) state.t = Math.max(MIN, Math.min(MAX, Number.isInteger(t) ? C.sampleOfYear(t) : t));
-    const sel = h.get('sel');
-    /* validate before trusting: a stale link (renamed id) would otherwise
-       make every dossier render throw and stall the whole frame */
-    if (sel && sel.includes(':')) {
-      const i = sel.indexOf(':'), type = sel.slice(0, i), id = decodeURIComponent(sel.slice(i + 1));
-      const ok = type === 'territory' ? !!L.records[id] : (type === 'polity' || type === 'route' || type === 'event') && !!A.byId[type + ':' + id];
-      if (ok) state.sel = { type, id };
-    }
-    const emp = h.get('emp');
-    if (emp && E[emp]) state.empire = emp;
-  }
-
-  /* ---------- frontispiece ---------- */
-  function frontis() { /* intro is wired inline in index.html so it works before the libraries load */ }
-
-
-  /* ---------- boot ---------- */
-  async function boot() {
-    frontis();
-    /* the header wraps on narrower screens; panels sit below whatever height it takes */
-    const hud = $('#hud'), place = () => document.documentElement.style.setProperty('--below-hud', Math.round(hud.getBoundingClientRect().bottom + 8) + 'px');
-    new ResizeObserver(place).observe(hud); place();
-    readHash();
-    let world;
-    try {
-      const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json');
-      const topo = await res.json();
-      world = topojson.feature(topo, topo.objects.countries).features;
-    } catch (err) {
-      const box = $('#loadErr');
-      box.textContent = 'The base world map could not be loaded. Connect to the internet and reload to see country outlines. ' + err;
-      box.classList.remove('hidden');
-      world = [];
-    }
-    const g = GV.init(document.getElementById('globeViz'), world);
-    IMP.Map2D.init(document.getElementById('mapViz'));
-    IMP.Labels.init(document.getElementById('labelLayer'), g);
-    app.audit = IMP.Audit(GV.features);
-    const errs = app.audit.filter(x => x.level !== 'info');
-    if (errs.length) console.groupCollapsed(`[IMPERIUM audit] ${errs.length} findings`), errs.forEach(x => console[x.level === 'error' ? 'error' : 'warn'](x.msg)), console.groupEnd();
-    buildTimeline();
-    wire();
-    if (state.sel && state.sel.type === 'territory') GV.flyToFeatureKey(state.sel.id);
-    schedule();
-  }
-
-  return Object.assign(app, { setTime, select, setEmpire, togglePlay, clearAll, boot, schedule });
+  addEventListener('DOMContentLoaded',boot);
+  return {state:s,select,setTime,togglePlay,schedule};
 })();
-
-window.addEventListener('DOMContentLoaded', () => IMP.App.boot());
