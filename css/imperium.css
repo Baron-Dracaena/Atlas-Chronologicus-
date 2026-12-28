@@ -143,3 +143,31 @@ main,header,footer{min-width:0}
 .page-zoomed input[type=range]{pointer-events:none}   /* a finger on the timeline must not swallow the pinch */
 @media(pointer:coarse){#query,#filter,#region,#speed,#era{font-size:16px}}
 @media(pointer:coarse) and (max-width:375px){.region{max-width:47%}.region #region{width:142px;font-weight:500}}
+
+/* ============================================================
+   PHONE SAFE AREAS (status bar, home bar, landscape notch)
+   Keep last. Works on iPhone and Android: each phone reports its
+   own insets, and they are 0 on desktop. Needs viewport-fit=cover
+   in index.html.
+   ============================================================ */
+/* 1. Landscape: keep the sides clear of the notch */
+body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+
+/* 2. Portrait: header starts below the status bar */
+@media(max-width:760px){
+  header{padding-top:calc(10px + env(safe-area-inset-top,0px))}
+}
+
+/* 3. Home Screen app: iOS 26+ blurs the top of the page unless a full-width
+      sticky bar with its own solid colour sits there. Keep both lines. */
+header{position:sticky;top:0;background:var(--paper)}
+
+/* 4. Landscape phone: bars run edge to edge, contents clear the notch and home bar */
+@media(min-width:761px) and (max-height:490px){
+  header,footer{
+    margin-inline:calc(-1*env(safe-area-inset-left,0px)) calc(-1*env(safe-area-inset-right,0px));
+    padding-left:calc(var(--pad) + env(safe-area-inset-left,0px));
+    padding-right:calc(var(--pad) + env(safe-area-inset-right,0px));
+  }
+  footer{padding-bottom:calc(5px + env(safe-area-inset-bottom,0px))}
+}
