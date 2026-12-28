@@ -217,6 +217,15 @@ IMP.Map2D = (function(){
       w=el.clientWidth;h=el.clientHeight;dpr=Math.min(2,devicePixelRatio);
       el.width=w*dpr;el.height=h*dpr;render();
     }).observe(el);
+    /* Page zoom (the browser's magnifier) is separate from map zoom. While the page is
+       magnified, every pinch belongs to the browser, or there is no way back out. */
+    const vv=window.visualViewport, root=document.documentElement;
+    const pageZoomed=()=>root.classList.contains('page-zoomed');
+    const syncPageZoom=()=>{
+      const on=vv.scale>1.02; if(on===pageZoomed())return;
+      root.classList.toggle('page-zoomed',on);pointers.clear();
+    };
+    if(vv){vv.addEventListener('resize',syncPageZoom);window.addEventListener('pageshow',syncPageZoom);syncPageZoom()}
     let start,drag=false;
     const gap=()=>{const [a,b]=pointers.values();return Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))};
     el.onpointerdown=e=>{
@@ -225,7 +234,7 @@ IMP.Map2D = (function(){
       drag=pointers.size>1;tip.hidden=true;
     };
     el.onpointermove=e=>{
-      if(!projection||!landPath)return;
+      if(!projection||!landPath||pageZoomed()&&e.pointerType==='touch')return;
       const p=coords(e),a=pointers.get(e.pointerId);
       if(!a){
         if(e.pointerType==='touch')return;
@@ -252,6 +261,7 @@ IMP.Map2D = (function(){
       if(hit)IMP.App.select({type:hit.item.kind,id:hit.item.id},{fly:false});
     };
     el.addEventListener('wheel',e=>{
+      if(e.ctrlKey&&pageZoomed())return;
       e.preventDefault();tip.hidden=true;
       zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?h:1),-140,140)*.0019),coords(e));
     },{passive:false});

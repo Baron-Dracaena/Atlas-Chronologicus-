@@ -137,3 +137,9 @@ main,header,footer{min-width:0}
 }
 /* 6. Smallest phones: drop 1800 so it doesn't crowd 1957 */
 @media(max-width:365px){#years span:nth-child(11){display:none}}
+/* 7. Page zoom: the browser gets every touch while the page is magnified, and touchscreens get
+      16px fields because iOS magnifies the page when a smaller one is tapped */
+.page-zoomed,.page-zoomed *{touch-action:auto!important}
+.page-zoomed input[type=range]{pointer-events:none}   /* a finger on the timeline must not swallow the pinch */
+@media(pointer:coarse){#query,#filter,#region,#speed,#era{font-size:16px}}
+@media(pointer:coarse) and (max-width:375px){.region{max-width:47%}.region #region{width:142px;font-weight:500}}
