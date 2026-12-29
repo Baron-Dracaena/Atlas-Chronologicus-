@@ -16,15 +16,25 @@ IMP.App = (function(){
     toastTimer=setTimeout(()=>$('toast').hidden=true,2600);
   }
   function url(){
-    const h=new URLSearchParams({t:s.t.toFixed(8),map:s.mapMode,story:s.story});
+    const h=new URLSearchParams({t:String(s.t),map:s.mapMode,story:s.story});
     if(key())h.set('sel',key());
+    if(s.tab==='americas')h.set('tab','americas');
     h.set('v','2');
     h.set('at',Object.values(M.camera).map(v=>v.toFixed(3)).join(','));
     h.set('layers',Array.from(document.querySelectorAll('[data-layer]:checked'),e=>e.dataset.layer).join(','));
     return location.href.split('#')[0]+'#'+h;
   }
+  const chronicle=()=>s.tab==='americas'?A.americas:A.events;
+  let lastSequence;
   function schedule(){
-    const y=C.yearOf(s.t), ev=A.lastEventBefore(s.t),story=!key()&&!s.view;
+    const y=C.yearOf(s.t), sequence=chronicle(), story=!key()&&!s.view;
+    const selected=s.sel?.type==='event' && A.byId[key()];
+    const latest=sequence.findLast(e=>e.t<=s.t);
+    const ev=selected && selected.y===y ? selected : latest || sequence[0];
+    if(lastSequence!==sequence){
+      $('ticks').innerHTML=sequence.map(e=>`<i style="left:${(e.y-800)/1157*100}%"></i>`).join('');
+      lastSequence=sequence;
+    }
     $('reference').textContent=s.t<IMP.HANDOFF?'Map sources · '+C.yearOf(s.t)+' ⓘ':'Ledger & regions ⓘ';
     $('reference').hidden=!s.areas;
     document.querySelector('.legend').hidden=!s.routes&&!s.areas;
@@ -43,11 +53,13 @@ IMP.App = (function(){
     $('flat').setAttribute('aria-pressed',s.mapMode==='2d');
     document.querySelectorAll('[data-layer]').forEach(el=>{el.checked=s[el.dataset.layer];el.disabled=el.dataset.layer==='spinning'&&s.mapMode==='2d'});
     if(document.activeElement!==$('year'))$('year').value=y;
-    $('stamp').textContent=C.formatDate(s.t).replace(String(y),'');
+    // Only show as much calendar precision as the selected record supports.
+    const stamp=selected && selected.t===s.t ? C.formatBound(selected.d).toUpperCase() : C.formatDate(s.t);
+    $('stamp').textContent=stamp.replace(String(y),'');
     $('time').value=y;$('time').style.setProperty('--progress',100*(y-800)/1157+'%');
     $('era').value=A.eraAt(s.t).y;
     if(ev){
-      $('moment').innerHTML='<b>'+C.formatBound(ev.d)+'</b>'+P.esc(ev.n);
+      $('moment').innerHTML='<b>'+(ev.t>s.t?'Next · ':'')+P.esc(ev.dating||C.formatBound(ev.d))+'</b>'+P.esc(ev.n);
       $('moment').title=ev.n;$('moment').dataset.id=ev.id;
     }
     $('play').querySelector('use').setAttribute('href',s.playing?'#i-pause':'#i-play');
@@ -102,10 +114,11 @@ IMP.App = (function(){
       if(opts.fly!==false)M.focus(p);
     }
     panel('Reader',true);schedule();
+    if(s.tab==='americas'&&type==='event')$('results').querySelector('.row.sel')?.scrollIntoView({block:'nearest'});
   }
   function step(dir){
-    const current=s.sel?.type==='event'?A.events.indexOf(A.byId[key()]):-1;
-    const ev=current>=0?A.events[current+dir]:dir>0?A.events.find(e=>e.t>s.t):A.events.findLast(e=>e.t<s.t);
+    const list=chronicle(), current=s.sel?.type==='event'?list.indexOf(A.byId[key()]):-1;
+    const ev=current>=0?list[current+dir]:dir>0?list.find(e=>e.t>s.t):list.findLast(e=>e.t<s.t);
     if(ev)select({type:'event',id:ev.id});else toast(dir>0?'Last event reached':'First event reached');
   }
   function togglePlay(){
@@ -126,7 +139,7 @@ IMP.App = (function(){
     clear();s.story=(i+P.stories.length)%P.stories.length;panel('Reader',true);schedule();
   }
   function filter(tab){
-    s.tab=tab;s.query=$('query').value='';s.current=tab!=='saved'&&tab!=='power';
+    s.tab=tab;s.query=$('query').value='';s.current=!['saved','power','americas'].includes(tab);
     $('results').scrollTop=0;panel('Index',true);schedule();
   }
   function wire(){
@@ -140,7 +153,7 @@ IMP.App = (function(){
     $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=togglePlay;
     $('moment').onclick=()=>select({type:'event',id:$('moment').dataset.id});
     const position=y=>(y-800)/1157*100+'%';
-    $('ticks').innerHTML=A.events.map(e=>`<i style="left:${position(e.y)}"></i>`).join('');
+
     $('years').innerHTML=Array.from({length:13},(_,i)=>i===12?1957:800+i*100).map(y=>`<span style="left:${position(y)}">${y}</span>`).join('');
     for(const era of A.eras)$('era').add(new Option(era.y+' · '+era.title,era.y));
     $('era').onchange=e=>setTime(C.sampleOfYear(+e.target.value));
@@ -229,10 +242,11 @@ IMP.App = (function(){
     IMP.App.audit=IMP.Audit(IMP.GlobeView.features);
     const h=new URLSearchParams(location.hash.slice(1)),t=+h.get('t');
     if(t>=800&&t<=C.END)s.t=Number.isInteger(t)&&!h.has('at')?C.sampleOfYear(t):t;
+    if(h.get('tab')==='americas'){s.tab='americas';s.current=false;panel('Index',true)}
     if(h.get('map')==='2d')s.mapMode='2d';
     if(P.stories[+h.get('story')])s.story=+h.get('story');
     const [type,id]=(h.get('sel')||(h.has('emp')?'empire:'+h.get('emp'):'')).split(':');
-    if(has(type,id))select({type,id},{keep:true});
+    if(has(type,id))select({type,id},{keep:h.has('t')||type!=='event'});
     if(h.has('layers'))document.querySelectorAll('[data-layer]').forEach(e=>s[e.dataset.layer]=e.dataset.layer==='terrain'&&!h.has('v')||h.get('layers').split(',').includes(e.dataset.layer));
     if(h.has('at'))M.locate(...h.get('at').split(',').map(Number));
     schedule();

@@ -68,9 +68,12 @@ IMP.Atlas = (function () {
   const slug = name => name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-');
   const cities = CITIES.map(c => ({ kind: 'city', id: c.id || slug(c.n)+'-'+c.s, n: c.n, lng: c.ll[0], lat: c.ll[1], s: c.s, e: c.e, star: !!c.star, cz: c.cz || 0 }));
 
-  const events = EVENTS.map(ev => ({ kind: "event", id: ev.id || ev.y+"-"+slug(ev.n), y: ev.y, t: C.bound(ev.y, 'start'), d: String(ev.y), n: ev.n, lng: ev.ll && ev.ll[0], lat: ev.ll && ev.ll[1], note: ev.note, links: ev.links, src: 'atlas' }))
+  const events = EVENTS.concat(IMP.AMERICAS_EVENTS).map(ev => ({ kind: "event", id: ev.id || ev.y+"-"+slug(ev.n), y: ev.y, t: C.bound(ev.d || ev.y, 'start'), d: ev.d || String(ev.y), dating: ev.dating, place: ev.place, sources: ev.sources, n: ev.n, lng: ev.ll && ev.ll[0], lat: ev.ll && ev.ll[1], note: ev.note, links: ev.links, src: ev.y >= HANDOFF ? 'ledger' : 'atlas' }))
     .concat(IMP.EVENTS_MODERN.map(ev => ({ kind: "event", id: ev.id || ev.d+"-"+slug(ev.n), y: C.yearOf(C.bound(ev.d, 'start')), t: C.bound(ev.d, 'start'), d: ev.d, n: ev.n, lng: ev.ll[0], lat: ev.ll[1], note: ev.note, links: ev.links, src: 'ledger' })))
     .sort((a, b) => a.t - b.t);
+
+  const regionIds = new Set([...IMP.AMERICAS_EXISTING, ...IMP.AMERICAS_EVENTS.map(e => e.id)]);
+  const americas = events.filter(e => regionIds.has(e.id));
 
   /* Treaty meridians — Tordesillas (Atlas) and its Pacific twin Zaragoza. */
   const meridians = [
@@ -118,7 +121,7 @@ IMP.Atlas = (function () {
 
   Object.assign(RCATN, { caravan:"Overland routes", explore:"Voyages & expeditions", monsoon:"Maritime networks", steam:"Transport networks" });
   return {
-    polities, routes, cities, events, meridians, eras, views, byId, POWER_OF,
+    polities, routes, cities, events, americas, meridians, eras, views, byId, POWER_OF,
     CAT_DARK, RCAT_DARK, CATN, RCATN,
     polityActive, routeActive, routeGhost, cityActive, nestedAt, eraAt, lastEventBefore
   };

@@ -6,6 +6,8 @@ An interactive world history atlas, from 800 to 6 March 1957. Turn the globe or 
 
 Try [1508 on the globe](https://baron-dracaena.github.io/Atlas-Chronologicus-/#t=1508.99&map=3d&at=10,25,1.6) or [1947 on the flat map](https://baron-dracaena.github.io/Atlas-Chronologicus-/#t=1947.99&map=2d).
 
+[Browse 127 events across the Americas](https://baron-dracaena.github.io/Atlas-Chronologicus-/#tab=americas&sel=event:am_copan_altar). Use the timeline arrows to move between them. The 79 newly sourced entries include a correction to the account of Palmares.
+
 ## What's in it
 
 | Record | Count |
@@ -13,7 +15,7 @@ Try [1508 on the globe](https://baron-dracaena.github.io/Atlas-Chronologicus-/#t
 | Peoples and polities | 329 (259 have a mapped region for at least one year) |
 | Trade routes (including the slave trade) and voyages | 54 |
 | Cities | 120 |
-| Events | 227 |
+| Events | 305 |
 | Territories in the 1899–1957 ledger | 176 |
 | Imperial powers | 18 |
 
@@ -74,6 +76,7 @@ js/data/
   atlas.links.js        how entries carry over into the ledger in 1899
   sovereignty.js        the 1899–1957 ledger
   imperium.empires.js   the 18 powers
+  events.americas.js    sourced Americas chronology and regional index
   events.modern.js      events from 1899 to 1957
   termini.js            route end labels
 js/basemaps/            dated outlines, relief, rivers, ice and their sources

@@ -181,6 +181,9 @@ IMP.Map2D = (function(){
     }
     if(s.cities)for(const c of A.cities)if(A.cityActive(c,s.t))dot([c.lng,c.lat],c,c.n,selected(c)?98:12,'#163d39');
     const chosen=s.sel&&A.byId[s.sel.type+':'+s.sel.id];
+    if(s.tab==='americas')for(const e of A.americas){
+      if(e!==chosen&&e.y===IMP.Chronos.yearOf(s.t)&&e.t<=s.t)dot([e.lng,e.lat],e,e.n,88,'#992017');
+    }
     if(chosen&&['event','city'].includes(chosen.kind)&&Number.isFinite(chosen.lat))dot([chosen.lng,chosen.lat],chosen,chosen.n,105,'#992017');
     for(const d of dots.sort((a,b)=>a.priority-b.priority)){
       const p=circle(d.x,d.y,d.priority>=90?5.8:d.priority===12?2.4:3.8);

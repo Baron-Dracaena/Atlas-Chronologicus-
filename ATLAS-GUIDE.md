@@ -6,6 +6,8 @@ Open **index.html** locally in a modern browser. Keep the css and js folders bes
 
 * Choose **Go to region → Europe** or narrow the view to the British Isles, Central Europe, Iberia, Italy or the Balkans. Scroll or pinch to zoom. Drag to rotate the globe or pan the Equal Earth map. Use **0** to reset the camera and **F** to expand the map.
 * Press **/** to search. Typing searches across years within the selected category. Clear the field to restore the date filter. Bookmark entries to save them in this browser. Share copies the current URL including the date, projection, camera and selection. A local file link only works where that file exists.
+* Choose **Americas · events** or open `index.html#tab=americas` to browse 127 events across all years. The arrows follow this collection. Search includes place names and event text. Open an entry to see its map reference and linked sources where available.
+* The 79 newly sourced records include a correction to the existing 1694 Palmares entry. A range appears on the timeline at its start. Approximate dates use **c.** and broad regional events use representative map points. The map cursor can show a calendar day even for a year-only record. Use the date in the entry for historical precision.
 * Enter a year, scrub the timeline, or step through the chronicle. Year selection normally shows 31 December. Event records can place the cursor earlier in a year. The timeline ends on 6 March 1957.
 * The reader contains six illustrated stories. Its date identifies the story. The large date on the timeline identifies the map. Use **Explore** in a story to travel to its period. Illustrations are contemporary AI-generated interpretations.
 * The globe and flat map use the same vector layers. The globe projects spherical coordinates orthographically. Coastlines use Natural Earth via World Atlas at 1:110m, switching to 1:50m on closer views. Click a route to read its story, then select a named end to center it.
@@ -22,8 +24,10 @@ The 54 route records have 64 named ends. Some indicate regional locations, hypot
 
 ## Verification
 
-The index contains 329 peoples and polities including overlays, 54 routes, 120 cities, 227 events, 176 territories and 18 powers. The in-app **Data notes** check inspects dates, shape validity and links. Its 27 informational notices identify missing modern records or coverage limits. Passing the structural checks does not authenticate all historical claims.
+The index contains 329 peoples and polities including overlays, 54 routes, 120 cities, 305 events, 176 territories and 18 powers. The in-app **Data notes** check inspects dates, shape validity and links. Its 27 informational notices identify missing modern records or coverage limits. Passing the structural checks does not authenticate all historical claims.
 
-Local checks in headless Edge covered all 924 record renderers, the reference layers, saved event reload, playback, region navigation, both projections and layout widths from 320 to 1860 CSS pixels. Touch gestures still warrant a physical-device check.
+The Americas update was checked in Edge by opening every regional entry on the globe and flat map, then at a phone viewport of 375 × 780. The checks compared each selection with its catalogue date, title, camera position and source link count. They also exercised search, adjacent entries and reloading a dated link. These tests check the interface. Publisher availability varies.
+
+Earlier checks in headless Edge covered the original 924 record renderers, the reference layers, saved event reload, playback, region navigation, both projections and layout widths from 320 to 1860 CSS pixels. Touch gestures still warrant a physical-device check.
 
 Run `node boundary-audit.cjs` from the atlas folder to check every year. Adding `--report` regenerates the coverage files.

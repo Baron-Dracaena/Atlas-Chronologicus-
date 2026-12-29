@@ -470,7 +470,7 @@ const EVENTS = [
 {y:1630,n:'Dutch seize Pernambuco',ll:[-34.9,-8.05]},
 {y:1652,n:'VOC founds Cape Town',ll:[18.42,-33.92]},
 {y:1665,n:'Battle of Mbwila breaks Kongo',ll:[14.5,-6.5]},
-{y:1694,n:'Palmares destroyed; Zumbi falls',ll:[-36.3,-9.4]},
+/* See events.americas.js for the fall of Macaco and Zumbi's death. */
 {y:1697,n:'Nojpetén — last Maya capital — falls',ll:[-89.9,16.93]},
 {y:1698,n:'Oman takes Fort Jesus, Mombasa',ll:[39.66,-4.05]},
 {y:1701,n:'Osei Tutu founds Ashanti on the Golden Stool',ll:[-1.62,6.7]},

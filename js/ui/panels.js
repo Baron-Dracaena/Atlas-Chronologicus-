@@ -160,11 +160,12 @@ IMP.Panels = (function () {
     const s=IMP.App.state, t=s.t,y=C.yearOf(t), filter=s.tab, saved=filter==='saved', all=!s.current||saved||!!q();
     const show=k=>filter==='all'||filter===k||saved;
     const keep=p=>!saved||s.saved.includes(p.kind+':'+p.id);
-    const indexed=p=>keep(p)&&[p.n,p.cap,p.y,p.arrow,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.name,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.source,...(p.ends||[]).map(e=>e.name)].filter(Boolean).some(match);
-    const section=(title,items)=>items.length?`<div class="grp-h"><span>${title}</span><span>${items.length}</span></div>`+items.map(p=>row({act:'sel',type:p.kind,id:p.id,nm:p.n,yrsTxt:p.y,cls:s.sel?.type===p.kind&&s.sel.id===p.id?'sel':''})).join(''):'';
+    const indexed=p=>keep(p)&&[p.n,p.cap,p.y,p.arrow,p.place,p.dating,p.kind==="event"&&p.note,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.name,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.source,...(p.ends||[]).map(e=>e.name)].filter(Boolean).some(match);
+    const section=(title,items)=>items.length?`<div class="grp-h"><span>${title}</span><span>${items.length}</span></div>`+items.map(p=>row({act:'sel',type:p.kind,id:p.id,nm:p.n,sub:p.place,yrsTxt:p.dating||p.y,cls:s.sel?.type===p.kind&&s.sel.id===p.id?'sel':''})).join(''):'';
     let html='';
     if(show('polity')) html+=polityRows(A.polities.filter(p=>(all||A.polityActive(p,t))&&indexed(p)),s,all);
     if(show('route')) html+=routeRows(A.routes.filter(p=>(all||A.routeActive(p,t))&&indexed(p)),s,all);
+    if(filter==='americas') html+=section('Americas',A.americas.filter(p=>(all||p.y===y)&&indexed(p)));
     if(show('event')) html+=section('Chronicle',A.events.filter(p=>(all||p.y===y)&&indexed(p)));
     if(show('city')) html+=section('Places',A.cities.filter(p=>(all||A.cityActive(p,t))&&indexed(p)));
     if(show('territory')&&(all||y>=HANDOFF)) html+=territoryRows(s,all);
@@ -231,14 +232,18 @@ IMP.Panels = (function () {
 
   function eventDossier(ev, s) {
     const isCurrent = C.yearOf(s.t) === ev.y;
-    head(`${ev.src === 'ledger' ? 'LEDGER' : 'ATLAS'} · CHRONICLE EVENT`, ev.n, C.formatBound(ev.d));
+    const regional = A.americas.includes(ev);
+    head(regional ? 'AMERICAS · CHRONICLE' : `${ev.src === 'ledger' ? 'LEDGER' : 'ATLAS'} · CHRONICLE EVENT`, ev.n, ev.dating || C.formatBound(ev.d));
     let h = '';
+    if (ev.place) h += '<div class="meta">Map reference · '+esc(ev.place)+'</div>';
     if (ev.note) h += '<p class="note">'+esc(ev.note)+'</p>';
+    if (ev.sources?.length) h += `<div class="event-sources"><div class="lbl-k">Sources</div>${ev.sources.map(([label,url])=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`).join('')}</div>`;
     const linked = (ev.links || []).map(id => A.byId['polity:' + id]).filter(Boolean);
     if (linked.length) h += `<div><div class="lbl-k ivory">PEOPLES & PLACES IN THIS STORY</div><div class="chips">${linked.map(p => `<button data-act="sel" data-type="polity" data-id="${p.id}">${esc(p.n)}</button>`).join('')}</div></div>`;
-    const pos=A.events.indexOf(ev);
-    h+='<div class="lbl-k">Also in the chronicle</div><div>'+links([A.events[pos-1],A.events[pos+1]].filter(Boolean).map(x=>'event:'+x.id))+'</div>';
-    if (!isCurrent) h += `<div class="chips"><button data-act="time" data-t="${ev.t}">Travel to ${esc(C.formatBound(ev.d))} →</button></div>`;
+    const sequence = s.tab==='americas' && regional ? A.americas : A.events;
+    const pos=sequence.indexOf(ev);
+    h+='<div class="lbl-k">Also in the chronicle</div><div>'+links([sequence[pos-1],sequence[pos+1]].filter(Boolean).map(x=>'event:'+x.id))+'</div>';
+    if (!isCurrent) h += `<div class="chips"><button data-act="time" data-t="${ev.t}">Travel to ${esc(ev.dating || C.formatBound(ev.d))} →</button></div>`;
     h += `<button class="btn-wide" data-act="clear">← Return to the atlas</button>`;
     return h;
   }

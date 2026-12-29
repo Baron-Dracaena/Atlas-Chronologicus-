@@ -88,6 +88,26 @@ IMP.Audit = function (features) {
   Object.values(L.records).forEach(r => {
     if (r.lat !== undefined && (Math.abs(r.lat) > 90 || Math.abs(r.lng) > 180)) add('error', `${r.name}: anchor out of range`);
   });
+  const checked = new Set(IMP.AMERICAS_EXISTING);
+  for (const id of checked) {
+    if (!A.byId['event:'+id]) add('error', 'Missing Americas event '+id);
+  }
+  for (const ev of IMP.AMERICAS_EVENTS) {
+    checkPts([ev.ll], ev.n, false);
+    if (!ev.id || checked.has(ev.id) || A.byId['event:'+ev.id]?.n !== ev.n)
+      add('error', 'Duplicate or missing Americas ID '+ev.id);
+    checked.add(ev.id);
+    if (!ev.place || !ev.note || !ev.sources?.length ||
+        ev.sources.some(([label,url])=>!label || !/^https:\/\/[^\s]+$/.test(url)))
+      add('error', 'Incomplete place, note or citation for '+ev.n);
+    if (ev.d) {
+      const date = new Date(ev.d);
+      if (!/^\d{4}-\d{2}(-\d{2})?$/.test(ev.d) || date.getUTCFullYear() !== ev.y ||
+          !date.toISOString().startsWith(ev.d)) add('error', 'Inconsistent date for '+ev.n);
+    }
+    for (const id of ev.links || []) if (!A.byId['polity:'+id])
+      add('error', 'Unknown linked polity '+id+' for '+ev.n);
+  }
   A.events.forEach(ev => {
     if (ev.lat === undefined || Math.abs(ev.lat) > 90) add('warn', `Event "${ev.n}" has no valid location`);
   });

@@ -171,3 +171,5 @@ header{position:sticky;top:0;background:var(--paper)}
   }
   footer{padding-bottom:calc(5px + env(safe-area-inset-bottom,0px))}
 }
+
+.event-sources{border-block:1px solid var(--rule);padding:14px 0}.event-sources a{display:block;color:var(--green);font-size:14px;line-height:1.45;text-underline-offset:3px;overflow-wrap:anywhere;padding:5px 0}.event-sources a:hover{color:var(--rust)}
