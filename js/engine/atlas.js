@@ -88,8 +88,15 @@ IMP.Atlas = (function () {
 
   const views = VIEWS.map(v => ({ n: v.n.replace('⤢ ', ''), b: v.b }));
 
+  // A focus year anchors one episode. It never defines a community's lifespan.
+  const people = IMP.AFRICA.people.map(p=>({
+    ...p, kind:'people', lng:p.ll[0], lat:p.ll[1],
+    t:p.y ?? null, d:p.y ? String(p.y) : null,
+    sources:p.refs.map(id=>IMP.AFRICA.sources[id])
+  }));
+  const africa = people.filter(p=>p.y).sort((a,b)=>a.t-b.t);
   const byId = Object.create(null);
-  for (const item of [...events,...cities]) {
+  for (const item of [...events,...cities,...people]) {
     const id = item.id;
     let suffix = 1;
     while (byId[item.kind+':'+item.id]) item.id = id + '-' + (++suffix);
@@ -121,7 +128,7 @@ IMP.Atlas = (function () {
 
   Object.assign(RCATN, { caravan:"Overland routes", explore:"Voyages & expeditions", monsoon:"Maritime networks", steam:"Transport networks" });
   return {
-    polities, routes, cities, events, americas, meridians, eras, views, byId, POWER_OF,
+    polities, routes, cities, events, americas, people, africa, meridians, eras, views, byId, POWER_OF,
     CAT_DARK, RCAT_DARK, CATN, RCATN,
     polityActive, routeActive, routeGhost, cityActive, nestedAt, eraAt, lastEventBefore
   };

@@ -8,10 +8,13 @@ Try [1508 on the globe](https://baron-dracaena.github.io/Atlas-Chronologicus-/#t
 
 [Browse 127 events across the Americas](https://baron-dracaena.github.io/Atlas-Chronologicus-/#tab=americas&sel=event:am_copan_altar). Use the timeline arrows to move between them. The 79 newly sourced entries include a correction to the account of Palmares.
 
+[Explore 263 histories in Peoples of Africa](https://baron-dracaena.github.io/Atlas-Chronologicus-/#tab=africa). Filter by region, look up alternate names, or follow the dated entries with the timeline arrows. The [source index](AFRICA-NOTES.md) explains how dates and map references were chosen.
+
 ## What's in it
 
 | Record | Count |
 |---|---|
+| African community histories | 263 (215 on the timeline, 48 undated) |
 | Peoples and polities | 329 (259 have a mapped region for at least one year) |
 | Trade routes (including the slave trade) and voyages | 54 |
 | Cities | 120 |

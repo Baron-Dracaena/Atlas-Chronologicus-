@@ -45,7 +45,7 @@ canvas{width:100%;height:100%;position:absolute;touch-action:none;cursor:grab}ca
 #options{top:64px;right:16px;padding:16px;width:220px;max-height:calc(100% - 78px);z-index:2}
 #options label{display:flex;gap:9px;padding:8px 0;cursor:pointer}input{accent-color:var(--green)}
 .zoom{display:grid;right:16px;bottom:18px}.zoom button+button{border-top:1px solid var(--rule)}
-.legend{bottom:18px;left:16px;padding:7px 11px;gap:13px;font-size:12px;pointer-events:none}.legend span:before{content:'';display:inline-block;vertical-align:middle;width:9px;height:9px;background:#dbac5c;border:1px solid #965422;margin-right:6px}.legend span:nth-child(3):before{width:16px;height:0;border:0;border-top:2px dashed #914323}.legend span:last-child:before{background:#933925;border-radius:50%}
+.legend{bottom:18px;left:16px;padding:7px 11px;gap:13px;font-size:12px;pointer-events:none}.legend span:before{content:'';display:inline-block;vertical-align:middle;width:9px;height:9px;background:#dbac5c;border:1px solid #965422;margin-right:6px}.legend span:nth-child(3):before{width:16px;height:0;border:0;border-top:2px dashed #914323}.legend span:nth-child(4):before{background:#933925;border-radius:50%}
 #tip{pointer-events:none;max-width:min(285px,75%);padding:8px 13px;font-weight:600}
 #openStory{left:16px;bottom:18px}.noReader .legend{left:133px}
 #reader{width:clamp(328px,23vw,480px);border-left:1px solid var(--rule)}
@@ -173,3 +173,6 @@ header{position:sticky;top:0;background:var(--paper)}
 }
 
 .event-sources{border-block:1px solid var(--rule);padding:14px 0}.event-sources a{display:block;color:var(--green);font-size:14px;line-height:1.45;text-underline-offset:3px;overflow-wrap:anywhere;padding:5px 0}.event-sources a:hover{color:var(--rust)}
+
+.af-intro,.af-place{font-size:14px;line-height:1.5;color:var(--green)}.af-intro{padding:10px 4px 15px;border-bottom:1px solid var(--rule)}.af-title{font:600 21px/1.18 var(--serif);margin:12px 0 4px;color:var(--rust)}
+#afRegion{width:100%;margin-top:9px;color:var(--green);padding:6px 9px;font-size:14px;border:1px solid var(--rule);border-radius:5px;background:var(--paper)}.legend .af-key:before{background:#4a407f;border-color:#4a407f;border-radius:50%}@media(max-width:800px){#afRegion{font-size:16px}}

@@ -88,6 +88,18 @@ IMP.Audit = function (features) {
   Object.values(L.records).forEach(r => {
     if (r.lat !== undefined && (Math.abs(r.lat) > 90 || Math.abs(r.lng) > 180)) add('error', `${r.name}: anchor out of range`);
   });
+  const personIds=new Set();
+  for(const p of IMP.AFRICA.people){
+    if(!p.id||personIds.has(p.id))add('error','Missing or duplicate community ID '+p.id);
+    personIds.add(p.id);
+    checkPts([p.ll],p.n,false);
+    if(!p.place||!p.title||!p.note||!IMP.AFRICA.regions.includes(p.region)||
+       !(p.y===undefined?p.dating==='Undated':Number.isInteger(p.y)&&p.y>=800&&p.y<=1957))
+      add('error','Incomplete history for '+p.n);
+    if(!p.refs?.length||p.refs.some(id=>!/^https:\/\/\S+$/.test(IMP.AFRICA.sources[id]?.[1])))
+      add('error','Missing citation for '+p.n);
+    for(const id of p.links||[])if(!A.byId['polity:'+id])add('error','Broken historical link for '+p.n);
+  }
   const checked = new Set(IMP.AMERICAS_EXISTING);
   for (const id of checked) {
     if (!A.byId['event:'+id]) add('error', 'Missing Americas event '+id);

@@ -1,7 +1,7 @@
 IMP.App = (function(){
   const A=IMP.Atlas,C=IMP.Chronos,L=IMP.Ledger,M=IMP.Map2D,P=IMP.Panels;
   const $=id=>document.getElementById(id), body=document.body, narrow=matchMedia('(max-width:1150px)');
-  const s={t:C.sampleOfYear(800),sel:null,empire:null,view:null,tab:'all',current:true,query:'',story:0,saved:[],
+  const s={t:C.sampleOfYear(800),sel:null,empire:null,view:null,tab:'all',afRegion:'',current:true,query:'',story:0,saved:[],
     mapMode:'3d',playing:false,spinning:false,areas:true,terrain:true,grid:true,routes:true,labels:true,cities:false,arcs:false};
   const storeKey='atlas.saved.v1';
   const key=()=>s.empire?'empire:'+s.empire:s.sel?s.sel.type+':'+s.sel.id:'';
@@ -18,17 +18,19 @@ IMP.App = (function(){
   function url(){
     const h=new URLSearchParams({t:String(s.t),map:s.mapMode,story:s.story});
     if(key())h.set('sel',key());
-    if(s.tab==='americas')h.set('tab','americas');
+    if(['africa','americas'].includes(s.tab))h.set('tab',s.tab);
+    if(s.tab==='africa'&&s.afRegion)h.set('region',s.afRegion);
     h.set('v','2');
     h.set('at',Object.values(M.camera).map(v=>v.toFixed(3)).join(','));
     h.set('layers',Array.from(document.querySelectorAll('[data-layer]:checked'),e=>e.dataset.layer).join(','));
     return location.href.split('#')[0]+'#'+h;
   }
-  const chronicle=()=>s.tab==='americas'?A.americas:A.events;
+  const regionSequences=Object.fromEntries(IMP.AFRICA.regions.map(r=>[r,A.africa.filter(p=>p.region===r)]));
+  const chronicle=()=>s.tab==='africa'?(regionSequences[s.afRegion]||A.africa):s.tab==='americas'?A.americas:A.events;
   let lastSequence;
   function schedule(){
     const y=C.yearOf(s.t), sequence=chronicle(), story=!key()&&!s.view;
-    const selected=s.sel?.type==='event' && A.byId[key()];
+    const selected=['event','people'].includes(s.sel?.type) && A.byId[key()];
     const latest=sequence.findLast(e=>e.t<=s.t);
     const ev=selected && selected.y===y ? selected : latest || sequence[0];
     if(lastSequence!==sequence){
@@ -40,7 +42,8 @@ IMP.App = (function(){
     document.querySelector('.legend').hidden=!s.routes&&!s.areas;
     document.querySelector('.legend span').hidden=!s.areas;
     document.querySelector('.locator').hidden=!s.areas;
-    document.querySelectorAll('.legend span:nth-child(n+3)').forEach(el=>el.hidden=!s.routes);
+    document.querySelectorAll('.legend span:nth-child(n+3):not(.af-key)').forEach(el=>el.hidden=!s.routes);
+    document.querySelector('.af-key').hidden=s.tab!=='africa'||!s.areas;
     $('series').textContent=story?'Featured story  ·  '+(s.story+1)+' of '+P.stories.length:'';
     $('art').hidden=$('pages').hidden=!story;$('back').hidden=story;
     $('bookmark').hidden=!key();
@@ -60,7 +63,7 @@ IMP.App = (function(){
     $('era').value=A.eraAt(s.t).y;
     if(ev){
       $('moment').innerHTML='<b>'+(ev.t>s.t?'Next · ':'')+P.esc(ev.dating||C.formatBound(ev.d))+'</b>'+P.esc(ev.n);
-      $('moment').title=ev.n;$('moment').dataset.id=ev.id;
+      $('moment').title=ev.n;$('moment').dataset.id=ev.id;$('moment').dataset.type=ev.kind;
     }
     $('play').querySelector('use').setAttribute('href',s.playing?'#i-pause':'#i-play');
     $('play').title=s.playing?'Pause':'Play timeline';$('play').setAttribute('aria-label',$('play').title);
@@ -105,7 +108,8 @@ IMP.App = (function(){
       if(opts.fly!==false&&f)M.focus(f);
     }else{
       if(!opts.keep){
-        if(type==='event')s.t=p.t;
+        if(type==='people')s.t=p.t??s.t;
+        else if(type==='event')s.t=p.t;
         else if(C.yearOf(s.t)<p.s||C.yearOf(s.t)>p.e)s.t=C.sampleOfYear(Math.max(800,p.s));
       }
       if(type==='route')s.routes=true;
@@ -114,12 +118,12 @@ IMP.App = (function(){
       if(opts.fly!==false)M.focus(p);
     }
     panel('Reader',true);schedule();
-    if(s.tab==='americas'&&type==='event')$('results').querySelector('.row.sel')?.scrollIntoView({block:'nearest'});
+    if((s.tab==='americas'&&type==='event')||(s.tab==='africa'&&type==='people'))$('results').querySelector('.row.sel')?.scrollIntoView({block:'nearest'});
   }
   function step(dir){
-    const list=chronicle(), current=s.sel?.type==='event'?list.indexOf(A.byId[key()]):-1;
+    const list=chronicle(), current=list.indexOf(A.byId[key()]);
     const ev=current>=0?list[current+dir]:dir>0?list.find(e=>e.t>s.t):list.findLast(e=>e.t<s.t);
-    if(ev)select({type:'event',id:ev.id});else toast(dir>0?'Last event reached':'First event reached');
+    if(ev)select({type:ev.kind,id:ev.id});else toast(dir>0?'Last event reached':'First event reached');
   }
   function togglePlay(){
     if(s.playing)pause();
@@ -139,10 +143,22 @@ IMP.App = (function(){
     clear();s.story=(i+P.stories.length)%P.stories.length;panel('Reader',true);schedule();
   }
   function filter(tab){
-    s.tab=tab;s.query=$('query').value='';s.current=!['saved','power','americas'].includes(tab);
+    s.afRegion='';s.tab=tab;s.query=$('query').value='';s.current=!['saved','power','americas','africa'].includes(tab);
+    if(tab==='africa'){pause();s.spinning=false;s.areas=true;clear();focusRegion()}
     $('results').scrollTop=0;panel('Index',true);schedule();
   }
+  function focusRegion(){
+    const p=IMP.AFRICA.regions.indexOf(s.afRegion);
+    const [lon,lat,z]=[ [17,26,1.85],[-3,10,2.3],[21,-3,2.15],[34,10,2.25],[35,-3,2.9],[26,-21,2.4],[47,-19,4.6] ][p]||[18,3,1.25];
+    M.locate(lon,lat,s.mapMode==='2d'?z*1.7:z);
+  }
   function wire(){
+    $('afRegion').add(new Option('All African regions',''));
+    for(const region of IMP.AFRICA.regions)$('afRegion').add(new Option(region,region));
+    $('afRegion').onchange=e=>{
+      s.afRegion=e.target.value;s.query=$('query').value='';s.current=false;s.spinning=false;
+      pause();clear();focusRegion();$('results').scrollTop=0;schedule();
+    };
     $('time').oninput=e=>setTime(C.sampleOfYear(+e.target.value));
     $('year').onchange=e=>{const y=+e.target.value;if(Number.isInteger(y)&&y>=800&&y<=1957)setTime(C.sampleOfYear(y));else e.target.value=C.yearOf(s.t)};
     $('year').onfocus=e=>e.target.select();$('year').onkeydown=e=>{
@@ -151,7 +167,7 @@ IMP.App = (function(){
       if(move){e.preventDefault();const y=Math.min(1957,Math.max(800,C.yearOf(s.t)+move));setTime(C.sampleOfYear(y));e.target.value=y}
     };
     $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=togglePlay;
-    $('moment').onclick=()=>select({type:'event',id:$('moment').dataset.id});
+    $('moment').onclick=()=>select({type:$('moment').dataset.type,id:$('moment').dataset.id});
     const position=y=>(y-800)/1157*100+'%';
 
     $('years').innerHTML=Array.from({length:13},(_,i)=>i===12?1957:800+i*100).map(y=>`<span style="left:${position(y)}">${y}</span>`).join('');
@@ -172,7 +188,7 @@ IMP.App = (function(){
     };
     $('filter').onchange=e=>filter(e.target.value);
     $('scope').onclick=()=>{if(s.query){s.query=$('query').value='';s.current=true}else s.current=!s.current;$('results').scrollTop=0;schedule()};
-    $('query').oninput=e=>{s.query=e.target.value;$('results').scrollTop=0;P.renderIndex()};
+    $('query').oninput=e=>{s.query=e.target.value;$('results').scrollTop=0;P.renderIndex();if(s.tab==='africa')M.render()};
     $('saved').onclick=()=>filter(s.tab==='saved'&&!body.matches('.noIndex')?'all':'saved');
     $('bookmark').onclick=()=>{
       const k=key(),saved=s.saved.includes(k);
@@ -209,6 +225,7 @@ IMP.App = (function(){
         select({type:'polity',id},{keep:true});
         if(narrow.matches)panel('Reader',false);
       }
+      if(act==='africa')filter('africa');
       if(act==='reset'){filter('all');s.current=false;schedule()}
       if(act==='clear')story(s.story);
       if(act==='visit'||act==='accra'){
@@ -242,11 +259,15 @@ IMP.App = (function(){
     IMP.App.audit=IMP.Audit(IMP.GlobeView.features);
     const h=new URLSearchParams(location.hash.slice(1)),t=+h.get('t');
     if(t>=800&&t<=C.END)s.t=Number.isInteger(t)&&!h.has('at')?C.sampleOfYear(t):t;
-    if(h.get('tab')==='americas'){s.tab='americas';s.current=false;panel('Index',true)}
+    if(['africa','americas'].includes(h.get('tab'))){
+      s.tab=h.get('tab');s.current=false;panel('Index',true);
+      if(s.tab==='africa'&&IMP.AFRICA.regions.includes(h.get('region')))s.afRegion=h.get('region');
+    }
     if(h.get('map')==='2d')s.mapMode='2d';
+    if(s.tab==='africa')focusRegion();
     if(P.stories[+h.get('story')])s.story=+h.get('story');
     const [type,id]=(h.get('sel')||(h.has('emp')?'empire:'+h.get('emp'):'')).split(':');
-    if(has(type,id))select({type,id},{keep:h.has('t')||type!=='event'});
+    if(has(type,id))select({type,id},{keep:h.has('t')||!['event','people'].includes(type)});
     if(h.has('layers'))document.querySelectorAll('[data-layer]').forEach(e=>s[e.dataset.layer]=e.dataset.layer==='terrain'&&!h.has('v')||h.get('layers').split(',').includes(e.dataset.layer));
     if(h.has('at'))M.locate(...h.get('at').split(',').map(Number));
     schedule();

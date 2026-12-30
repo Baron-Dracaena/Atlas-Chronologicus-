@@ -156,6 +156,30 @@ IMP.Panels = (function () {
     });
     return `<div class="card">Shown in the atlas from ${c.s} to ${Math.min(1957,c.e)}<br>${Math.abs(c.lat)}°${c.lat<0?'S':'N'} · ${Math.abs(c.lng)}°${c.lng<0?'W':'E'}</div>${nearby.length?'<div><div class="lbl-k">Related regions over time</div>'+links(nearby.map(p=>'polity:'+p.id))+'</div>':''}`;
   }
+  function peopleInView(s){
+    const year=C.yearOf(s.t);
+    return A.people.filter(p=>(s.tab!=='africa'||!s.afRegion||s.afRegion===p.region)&&(s.tab!=='saved'||s.saved.includes('people:'+p.id)) &&
+      (!s.current||s.tab==='saved'||q()||p.y===year) &&
+      (!q()||[p.n,p.alias,p.title,p.place,p.region,p.y,p.dating,p.note,p.earlier].some(v=>v&&match(v))));
+  }
+  function peopleDossier(p){
+    head(p.region,p.n,p.dating||p.y);
+    const linked=(p.links||[]).map(id=>'polity:'+id);
+    const aliases=p.alias.split(', ').filter(a=>fold(a)!==fold(p.n));
+    const peers=A.people.filter(x=>x.region===p.region&&x!==p)
+      .sort((a,b)=>d3.geoDistance(p.ll,a.ll)-d3.geoDistance(p.ll,b.ll)).slice(0,3);
+    return `<div class="af-place">Map reference · ${esc(p.place)}</div>
+      <h2 class="af-title">${esc(p.title)}</h2>
+      ${p.earlier?'<p class="note">'+esc(p.earlier)+'</p>':''}
+      <p class="note">${esc(p.note)}</p>
+      ${p.dating?'<div class="meta">'+(p.y?'The timeline uses '+p.y+' to locate this period.':'No secure year. The map keeps your selected date.')+'</div>':''}
+      ${aliases.length?'<div class="meta">Related names · '+esc(aliases.join(', '))+'</div>':''}
+      <div class="event-sources"><div class="lbl-k">Sources for this history</div>
+      ${p.sources.map(([label,url])=>`<a target="_blank" rel="noopener noreferrer" href="${esc(url)}">${esc(label)} ↗</a>`).join('')}</div>
+      ${linked.length?'<div class="lbl-k">Related states</div>'+links(linked):''}
+      <div class="lbl-k">Nearby histories across time</div>${links(peers.map(a=>'people:'+a.id))}
+      <button class="btn-wide" data-act="africa">Browse the peoples of Africa</button>`;
+  }
   function renderIndex(){
     const s=IMP.App.state, t=s.t,y=C.yearOf(t), filter=s.tab, saved=filter==='saved', all=!s.current||saved||!!q();
     const show=k=>filter==='all'||filter===k||saved;
@@ -163,6 +187,13 @@ IMP.Panels = (function () {
     const indexed=p=>keep(p)&&[p.n,p.cap,p.y,p.arrow,p.place,p.dating,p.kind==="event"&&p.note,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.name,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.source,...(p.ends||[]).map(e=>e.name)].filter(Boolean).some(match);
     const section=(title,items)=>items.length?`<div class="grp-h"><span>${title}</span><span>${items.length}</span></div>`+items.map(p=>row({act:'sel',type:p.kind,id:p.id,nm:p.n,sub:p.place,yrsTxt:p.dating||p.y,cls:s.sel?.type===p.kind&&s.sel.id===p.id?'sel':''})).join(''):'';
     let html='';
+    if(show('polity')||filter==='africa'){
+      const people=peopleInView(s);
+      if(filter==='africa'&&people.length){
+        html+='<div class="af-intro">Dates refer to each story. '+(s.areas?'Violet pins mark places across '+(all?'all years.':'the selected year.'):'Turn on Peoples &amp; states to see history pins.')+'</div>';
+        for(const region of IMP.AFRICA.regions)html+=section(region,people.filter(p=>p.region===region));
+      }else html+=section('Peoples of Africa',people);
+    }
     if(show('polity')) html+=polityRows(A.polities.filter(p=>(all||A.polityActive(p,t))&&indexed(p)),s,all);
     if(show('route')) html+=routeRows(A.routes.filter(p=>(all||A.routeActive(p,t))&&indexed(p)),s,all);
     if(filter==='americas') html+=section('Americas',A.americas.filter(p=>(all||p.y===y)&&indexed(p)));
@@ -177,7 +208,9 @@ IMP.Panels = (function () {
     $('#scope').setAttribute('aria-pressed',String(!all));
     $('#scope').title=all?'Show entries for '+y:'Include all years';
     $('#scope').disabled=saved;
+    $('#query').placeholder=filter==='africa'?'Name or place':'Search all of history';
     $('#filter').value=filter;
+    $('#afRegion').hidden=filter!=='africa';$('#afRegion').value=s.afRegion;
   }
   function polityDossier(p, s) {
     const t = s.t, on = A.polityActive(p, t), nested = on && A.nestedAt(p, t);
@@ -185,6 +218,8 @@ IMP.Panels = (function () {
     let h = `<div class="card dark"><div class="lbl-k"><span>${esc(yrs(p))}</span>${p.power ? empPill(p.power) : ''}</div>
       ${p.cap ? `<div class="meta">Capital · ${esc(p.cap)}</div>` : ''}</div>`;
     h += `<p class="note">${esc(p.note)}</p>`;
+    const relatedPeople=A.people.filter(x=>x.links?.includes(p.id));
+    if(relatedPeople.length)h+='<div class="lbl-k">Peoples of Africa</div>'+links(relatedPeople.map(x=>'people:'+x.id));
     const ref=IMP.GlobeView.reference(p,t);
     if(on&&ref)h+='<div class="meta">'+(ref.point?'◆ Representative location'+(ref.site?' · '+esc(ref.site):'')+'. No matching outline at this date.':(ref.soft?'Approximate region':'Boundary reference')+' · '+(ref.dataset?ref.dataset+' '+ref.from+'–'+ref.to:'Historical Basemaps '+IMP.GlobeView.yearAt(t))+(ref.source||ref.name?' · '+esc(ref.source||ref.name):''))+'</div>';
     if(on&&ref.point){
@@ -322,6 +357,7 @@ IMP.Panels = (function () {
     const s = IMP.App.state, body = $('#dBody');
     let h;
     if (s.view === 'audit') h = auditDossier();
+    else if (s.sel?.type === 'people') h = peopleDossier(A.byId['people:'+s.sel.id]);
     else if (s.sel && s.sel.type === 'polity') h = polityDossier(A.byId['polity:' + s.sel.id], s);
     else if (s.sel && s.sel.type === 'route') h = routeDossier(A.byId['route:' + s.sel.id], s);
     else if (s.sel && s.sel.type === 'event') h = eventDossier(A.byId['event:' + s.sel.id], s);
@@ -335,5 +371,5 @@ IMP.Panels = (function () {
     setHTML(body, h);
   }
 
-  return { renderIndex, stories, renderDossier, yrs, empPill, powerPill, routeTouches, territoryAt, esc };
+  return { renderIndex, peopleInView, stories, renderDossier, yrs, empPill, powerPill, routeTouches, territoryAt, esc };
 })();

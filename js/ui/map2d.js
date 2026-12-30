@@ -16,7 +16,7 @@ IMP.Map2D = (function(){
   function reset(){locate(flat()?0:10,flat()?0:17,1)}
   function focus(item){
     if(!item)return;
-    if(item.kind==='city'||item.kind==='event')return locate(item.lng,item.lat,flat()?6:3.4);
+    if(['city','event','people'].includes(item.kind))return locate(item.lng,item.lat,flat()?6:3.4);
     const ref=item.kind==='polity'&&G.reference(item,s.t);
     if(ref?.point)return locate(...ref.center,flat()?6:3.8);
     const box=ref?.feature?IMP.Geo.bboxOfFeature(ref.feature):item.bbox||IMP.Geo.bboxOfFeature(item);
@@ -184,7 +184,10 @@ IMP.Map2D = (function(){
     if(s.tab==='americas')for(const e of A.americas){
       if(e!==chosen&&e.y===IMP.Chronos.yearOf(s.t)&&e.t<=s.t)dot([e.lng,e.lat],e,e.n,88,'#992017');
     }
-    if(chosen&&['event','city'].includes(chosen.kind)&&Number.isFinite(chosen.lat))dot([chosen.lng,chosen.lat],chosen,chosen.n,105,'#992017');
+    if(s.tab==='africa'&&s.areas)for(const p of IMP.Panels.peopleInView(s)){
+      if(p!==chosen)dot(p.ll,p,p.n,z>=2.2?48:15,'#4a407f');
+    }
+    if(chosen&&['event','city','people'].includes(chosen.kind)&&Number.isFinite(chosen.lat))dot([chosen.lng,chosen.lat],chosen,chosen.n,105,'#992017');
     for(const d of dots.sort((a,b)=>a.priority-b.priority)){
       const p=circle(d.x,d.y,d.priority>=90?5.8:d.priority===12?2.4:3.8);
       paint(p,d.color);stroke(p,'#fffae4',1.6);
@@ -198,7 +201,12 @@ IMP.Map2D = (function(){
   }
   function pick([x,y]){
     ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.lineWidth=10;
-    const found=hits.findLast(o=>o.dot&&Math.hypot(x-o.x,y-o.y)<6) || hits.findLast(o=>o.rect?x>=o.rect[0]&&y>=o.rect[1]&&x<=o.rect[2]&&y<=o.rect[3]:
+    let nearest,dist=6;
+    for(const h of hits)if(h.dot){
+      const r=Math.hypot(x-h.x,y-h.y);
+      if(r<=dist){dist=r;nearest=h}
+    }
+    const found=nearest || hits.findLast(o=>o.rect?x>=o.rect[0]&&y>=o.rect[1]&&x<=o.rect[2]&&y<=o.rect[3]:
       o.dot?Math.hypot(x-o.x,y-o.y)<10:o.line?ctx.isPointInStroke(o.line,x,y):
       ctx.isPointInPath(landPath,x,y)&&ctx.isPointInPath(o.path,x,y));
     ctx.restore(); return found;
@@ -243,7 +251,7 @@ IMP.Map2D = (function(){
         if(e.pointerType==='touch')return;
         const hit=pick(p);el.style.cursor=hit?'pointer':'grab';tip.hidden=!hit;
         if(hit){
-          tip.textContent=hit.dot&&hit.item.kind==='route'?hit.text+' · '+hit.item.n:hit.item.n;
+          tip.textContent=hit.item.kind==='people'?hit.item.n+' · '+(hit.item.dating||hit.item.y):hit.dot&&hit.item.kind==='route'?hit.text+' · '+hit.item.n:hit.item.n;
           tip.style.left=clamp(p[0]+12,4,w-tip.offsetWidth-4)+'px';
           tip.style.top=clamp(p[1]+14,4,h-tip.offsetHeight-4)+'px';
         }
