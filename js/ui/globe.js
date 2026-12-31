@@ -128,11 +128,12 @@ IMP.GlobeView = (function () {
     if(year<item.s||year>item.e)return null;
     const period=HISTORICAL_INTERVALS.data[item.id]?.find(r=>r.from<=year&&year<=r.to);
     if(period)return period;
-    return snapshots[yearAt(t)]?.[item.id];
+    const extra=WORLD_REGIONS.rows[item.id]?.find(r=>r.from<=year&&year<=r.to);
+    return extra?.dataset==='Cliopatria'?extra:snapshots[yearAt(t)]?.[item.id]||extra;
   }
   function closestYear(item,t){
     const y=C.yearOf(t),candidates=years.filter(v=>snapshots[v][item.id]);
-    for(const range of HISTORICAL_INTERVALS.data[item.id]||[]){
+    for(const range of (HISTORICAL_INTERVALS.data[item.id]||[]).concat(WORLD_REGIONS.rows[item.id]||[])){
       candidates.push(Math.max(800,item.s,range.from),Math.min(1957,item.e,range.to));
     }
     return candidates.filter(v=>v!==y&&record(item,v)).sort((a,b)=>Math.abs(y-a)-Math.abs(y-b)||a-b)[0];
@@ -152,7 +153,7 @@ IMP.GlobeView = (function () {
         return large===(i===0)?ring.reverse():ring;
       }));
       row.feature={type:'MultiPolygon',coordinates};
-      row.display=row.keys?row.feature:{type:'MultiPolygon',coordinates:coordinates.map(poly=>poly.map(r=>displayRing(r,year)))};
+      row.display=row.keys||row.dataset?row.feature:{type:'MultiPolygon',coordinates:coordinates.map(poly=>poly.map(r=>displayRing(r,year)))};
       row.area=d3.geoArea(row.feature);
       row.center=d3.geoCentroid(row.feature);
       if(!d3.geoContains(row.feature,row.center)){

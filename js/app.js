@@ -2,7 +2,7 @@ IMP.App = (function(){
   const A=IMP.Atlas,C=IMP.Chronos,L=IMP.Ledger,M=IMP.Map2D,P=IMP.Panels;
   const $=id=>document.getElementById(id), body=document.body, narrow=matchMedia('(max-width:1150px)');
   const s={t:C.sampleOfYear(800),sel:null,empire:null,view:null,tab:'all',afRegion:'',current:true,query:'',story:0,saved:[],
-    mapMode:'3d',playing:false,spinning:false,areas:true,terrain:true,grid:true,routes:true,labels:true,cities:false,arcs:false};
+    mapMode:'3d',playing:false,spinning:false,area:"",areas:true,settings:true,terrain:true,grid:true,routes:true,labels:true,cities:false,arcs:false};
   const storeKey='atlas.saved.v1';
   const key=()=>s.empire?'empire:'+s.empire:s.sel?s.sel.type+':'+s.sel.id:'';
   const has=(type,id)=>!!(type==='territory'?Object.hasOwn(L.records,id):type==='empire'?Object.hasOwn(IMP.EMPIRES,id):A.byId[type+':'+id]);
@@ -18,19 +18,52 @@ IMP.App = (function(){
   function url(){
     const h=new URLSearchParams({t:String(s.t),map:s.mapMode,story:s.story});
     if(key())h.set('sel',key());
-    if(['africa','americas'].includes(s.tab))h.set('tab',s.tab);
+    if(['africa','americas','asia'].includes(s.tab))h.set('tab',s.tab);
     if(s.tab==='africa'&&s.afRegion)h.set('region',s.afRegion);
-    h.set('v','2');
+    h.set('v','3');if(s.area)h.set('area',s.area);
     h.set('at',Object.values(M.camera).map(v=>v.toFixed(3)).join(','));
     h.set('layers',Array.from(document.querySelectorAll('[data-layer]:checked'),e=>e.dataset.layer).join(','));
     return location.href.split('#')[0]+'#'+h;
   }
   const regionSequences=Object.fromEntries(IMP.AFRICA.regions.map(r=>[r,A.africa.filter(p=>p.region===r)]));
-  const chronicle=()=>s.tab==='africa'?(regionSequences[s.afRegion]||A.africa):s.tab==='americas'?A.americas:A.events;
+  const sequences={'World':A.events,Asia:A.asia,Americas:A.americas};
+  for(const region of ['North America','South America','Europe','Africa','Pacific']){
+    const collection=region.endsWith('America')?A.americas:A.events;
+    sequences[region]=collection.filter(e=>A.region(e.lng,e.lat)===region);
+    if(region==='Africa')sequences.Africa=sequences.Africa.concat(A.africa).sort((a,b)=>a.t-b.t);
+  }
+  const area=()=>s.area||autoArea();
+  function autoArea(){
+    const {lon,lat,z}=M.camera;
+    return (z<(s.mapMode==='2d'?1.45:1.13)?'World':A.region(lon,lat));
+  }
+  function chronicle(){
+    if(!s.area&&s.tab==='africa')return regionSequences[s.afRegion]||A.africa;
+    if(!s.area&&['americas','asia'].includes(s.tab))return A[s.tab];
+    return sequences[area()];
+  }
+  function storyFor(t){
+    const scope=s.area||({africa:'Africa',americas:'Americas',asia:'Asia'})[s.tab]||area();
+    const available=P.stories.filter(a=>scope==='World'||a[6]===scope||scope==='Americas'&&a[6].endsWith('America'));
+    const choices=available.length?available:P.stories;
+    return P.stories.indexOf(choices.findLast(a=>a[1]<=t)||choices[0]);
+  }
+  let moveTimer,prior;
+  function cameraChanged(){
+    clearTimeout(moveTimer);
+    moveTimer=setTimeout(()=>{
+      if(s.spinning)return;
+      schedule();
+    },150);
+  }
   let lastSequence;
   function schedule(){
     const y=C.yearOf(s.t), sequence=chronicle(), story=!key()&&!s.view;
     const selected=['event','people'].includes(s.sel?.type) && A.byId[key()];
+    if(story&&prior!==undefined&&prior!==area())s.story=storyFor(s.t);
+    prior=area();
+    $('timelineArea').options[0].text=({africa:s.afRegion||'Africa',asia:'Asia',americas:'Americas'})[s.tab]||(innerWidth<=380?'↻ ':'Auto · ')+autoArea().replace('North America','N. America').replace('South America','S. America');
+    $('timelineArea').value=s.area;
     const latest=sequence.findLast(e=>e.t<=s.t);
     const ev=selected && selected.y===y ? selected : latest || sequence[0];
     if(lastSequence!==sequence){
@@ -51,7 +84,7 @@ IMP.App = (function(){
     $('bookmark').title=s.saved.includes(key())?'Remove bookmark':'Save entry';
     $('bookmark').setAttribute('aria-label',$('bookmark').title);
     $('saved').setAttribute('aria-pressed',s.tab==='saved'&&!body.classList.contains('noIndex'));
-    Array.from($('dots').children).forEach((el,i)=>el.setAttribute('aria-current',i===s.story));
+    $('dots').selectedIndex=s.story;
     $('sphere').setAttribute('aria-pressed',s.mapMode==='3d');
     $('flat').setAttribute('aria-pressed',s.mapMode==='2d');
     document.querySelectorAll('[data-layer]').forEach(el=>{el.checked=s[el.dataset.layer];el.disabled=el.dataset.layer==='spinning'&&s.mapMode==='2d'});
@@ -91,7 +124,7 @@ IMP.App = (function(){
   function clear(){s.sel=s.view=s.empire=null;$('reading').scrollTop=0}
   function setTime(t,keep=false){
     if(!Number.isFinite(t))return;
-    pause();s.t=Math.min(C.END,Math.max(800,t));if(!keep){clear();s.story=Math.max(0,P.stories.findLastIndex(a=>a[1]<=s.t))}
+    pause();s.t=Math.min(C.END,Math.max(800,t));if(!keep){clear();s.story=storyFor(s.t)}
     schedule();
   }
   function select(sel,opts={}){
@@ -110,19 +143,22 @@ IMP.App = (function(){
       if(!opts.keep){
         if(type==='people')s.t=p.t??s.t;
         else if(type==='event')s.t=p.t;
+        else if(p.windows&&!A.polityActive(p,s.t))s.t=C.sampleOfYear(IMP.GlobeView.closestYear(p,s.t)??p.s);
         else if(C.yearOf(s.t)<p.s||C.yearOf(s.t)>p.e)s.t=C.sampleOfYear(Math.max(800,p.s));
       }
       if(type==='route')s.routes=true;
-      if(type==='event'&&p.y>=800)s.story=Math.max(0,P.stories.findLastIndex(a=>a[1]<=p.y));
+      if(p.context)s.settings=true;
       if(type==='polity')s.areas=true;
       if(opts.fly!==false)M.focus(p);
     }
     panel('Reader',true);schedule();
-    if((s.tab==='americas'&&type==='event')||(s.tab==='africa'&&type==='people'))$('results').querySelector('.row.sel')?.scrollIntoView({block:'nearest'});
+    if((['americas','asia'].includes(s.tab)&&type==='event')||(s.tab==='africa'&&type==='people'))$('results').querySelector('.row.sel')?.scrollIntoView({block:'nearest'});
   }
   function step(dir){
     const list=chronicle(), current=list.indexOf(A.byId[key()]);
     const ev=current>=0?list[current+dir]:dir>0?list.find(e=>e.t>s.t):list.findLast(e=>e.t<s.t);
+    // Keep consecutive steps in one sequence when a stop moves the camera.
+    if(ev&&list===A.events&&!s.area)s.area='World';
     if(ev)select({type:ev.kind,id:ev.id});else toast(dir>0?'Last event reached':'First event reached');
   }
   function togglePlay(){
@@ -133,7 +169,7 @@ IMP.App = (function(){
       playTimer=setInterval(()=>{
         const speed=parseFloat($('speed').value);
         s.t=Math.min(C.END,s.t+(s.t<1899?3:1/6)*speed);
-        const i=P.stories.findLastIndex(a=>a[1]<=s.t);if(i!==s.story){s.story=i;$('reading').scrollTop=0}
+        const i=storyFor(s.t);if(i!==s.story){s.story=i;$('reading').scrollTop=0}
         if(s.t>=C.END)pause();schedule();
       },180);
     }
@@ -143,7 +179,8 @@ IMP.App = (function(){
     clear();s.story=(i+P.stories.length)%P.stories.length;panel('Reader',true);schedule();
   }
   function filter(tab){
-    s.afRegion='';s.tab=tab;s.query=$('query').value='';s.current=!['saved','power','americas','africa'].includes(tab);
+    s.afRegion='';s.area='';s.tab=tab;s.query=$('query').value='';s.current=!['saved','power','americas','asia','africa'].includes(tab);
+    if(['africa','americas','asia'].includes(tab))s.story=storyFor(s.t);
     if(tab==='africa'){pause();s.spinning=false;s.areas=true;clear();focusRegion()}
     $('results').scrollTop=0;panel('Index',true);schedule();
   }
@@ -153,6 +190,15 @@ IMP.App = (function(){
     M.locate(lon,lat,s.mapMode==='2d'?z*1.7:z);
   }
   function wire(){
+    $('timelineArea').add(new Option('Auto',''));
+    for(const name of Object.keys(sequences))$('timelineArea').add(new Option(name,name));
+    $('timelineArea').onchange=e=>{
+      pause();clear();s.area=e.target.value;
+      if(['africa','americas','asia'].includes(s.tab)){
+        s.tab='all';s.current=true;s.query=$('query').value='';
+      }
+      s.story=storyFor(s.t);schedule();
+    };
     $('afRegion').add(new Option('All African regions',''));
     for(const region of IMP.AFRICA.regions)$('afRegion').add(new Option(region,region));
     $('afRegion').onchange=e=>{
@@ -173,13 +219,19 @@ IMP.App = (function(){
     $('years').innerHTML=Array.from({length:13},(_,i)=>i===12?1957:800+i*100).map(y=>`<span style="left:${position(y)}">${y}</span>`).join('');
     for(const era of A.eras)$('era').add(new Option(era.y+' · '+era.title,era.y));
     $('era').onchange=e=>setTime(C.sampleOfYear(+e.target.value));
-    $('region').add(new Option('Go to region',''));
+    const small=matchMedia('(max-width:380px)');
+    $('region').add(new Option(small.matches?'Region':'Go to region',''));
+    small.onchange=()=>{$('region').options[0].text=small.matches?'Region':'Go to region';schedule()};
     A.views.forEach((v,i)=>$('region').add(new Option(v.n,i)));
     $('region').add(new Option('Arctic · North Pole','north'));
     $('region').add(new Option('Antarctica · South Pole','south'));
     $('region').onchange=e=>{
       const v=e.target.value;if(v==='')return;
       s.spinning=false;
+      if(!s.area&&['africa','americas','asia'].includes(s.tab)){
+        s.tab='all';s.current=true;s.query=$('query').value='';
+      }
+      clear();
       if(v==='north'||v==='south'){
         const north=v==='north';
         M.locate(north?-55:0,(north?1:-1)*(s.mapMode==='2d'?77:90),s.mapMode==='2d'?3.2:2);
@@ -210,10 +262,11 @@ IMP.App = (function(){
     $('closeStory').onclick=()=>panel('Reader',false);$('openStory').onclick=()=>panel('Reader',true);
     $('focus').onclick=full;$('fit').onclick=()=>{s.spinning=false;M.reset();schedule()};
     $('zin').onclick=()=>M.zoom(1.32);$('zout').onclick=()=>M.zoom(1/1.32);
-    $('sphere').onclick=()=>{if(s.mapMode==='2d'&&M.camera.z===1&&!key())M.locate(10,17,1);s.mapMode='3d';schedule()};
+    $('sphere').onclick=()=>{if(s.mapMode==='2d'&&M.camera.z===1&&!key())M.locate(48,24,1);s.mapMode='3d';schedule()};
     $('flat').onclick=()=>{if(s.mapMode==='3d'&&M.camera.z===1&&!key())M.locate(0,0,1);s.mapMode='2d';s.spinning=false;schedule()};
-    $('earlier').onclick=()=>story(s.story-1);$('later').onclick=()=>story(s.story+1);$('back').onclick=()=>story(s.story);
-    P.stories.forEach((a,i)=>{const b=document.createElement('button');b.title=a[3];b.setAttribute('aria-label',a[3]);b.onclick=()=>story(i);$('dots').append(b)});
+    $('earlier').onclick=()=>story(s.story-1);$('later').onclick=()=>story(s.story+1);$('back').onclick=()=>story(storyFor(s.t));
+    P.stories.forEach((a,i)=>$('dots').add(new Option(a[1]+' · '+a[3],i)));
+    $('dots').onchange=e=>story(+e.target.value);
     document.addEventListener('click',e=>{
       if(!e.target.closest('#layers,#options'))$('options').hidden=true;
       const b=e.target.closest('[data-act]');if(!b)return;
@@ -227,9 +280,10 @@ IMP.App = (function(){
       }
       if(act==='africa')filter('africa');
       if(act==='reset'){filter('all');s.current=false;schedule()}
-      if(act==='clear')story(s.story);
-      if(act==='visit'||act==='accra'){
-        $('help').close();const a=P.stories[act==='accra'?5:s.story];
+      if(act==='clear')story(storyFor(s.t));
+      if(act==='stories'){$('help').close();story(s.story)}
+      if(act==='visit'){
+        $('help').close();const a=P.stories[s.story];
         s.t=C.sampleOfYear(a[1]);const [kind,code]=a[5][0].split(':');select({type:kind,id:code},{keep:true});
       }
       if(act==='end'){
@@ -259,19 +313,21 @@ IMP.App = (function(){
     IMP.App.audit=IMP.Audit(IMP.GlobeView.features);
     const h=new URLSearchParams(location.hash.slice(1)),t=+h.get('t');
     if(t>=800&&t<=C.END)s.t=Number.isInteger(t)&&!h.has('at')?C.sampleOfYear(t):t;
-    if(['africa','americas'].includes(h.get('tab'))){
+    if(['africa','americas','asia'].includes(h.get('tab'))){
       s.tab=h.get('tab');s.current=false;panel('Index',true);
       if(s.tab==='africa'&&IMP.AFRICA.regions.includes(h.get('region')))s.afRegion=h.get('region');
     }
     if(h.get('map')==='2d')s.mapMode='2d';
     if(s.tab==='africa')focusRegion();
-    if(P.stories[+h.get('story')])s.story=+h.get('story');
+    if(Object.hasOwn(sequences,h.get('area')))s.area=h.get('area');
     const [type,id]=(h.get('sel')||(h.has('emp')?'empire:'+h.get('emp'):'')).split(':');
     if(has(type,id))select({type,id},{keep:h.has('t')||!['event','people'].includes(type)});
-    if(h.has('layers'))document.querySelectorAll('[data-layer]').forEach(e=>s[e.dataset.layer]=e.dataset.layer==='terrain'&&!h.has('v')||h.get('layers').split(',').includes(e.dataset.layer));
+    if(h.has('layers'))document.querySelectorAll('[data-layer]').forEach(e=>s[e.dataset.layer]=e.dataset.layer==='settings'&&h.get('v')!=='3'||e.dataset.layer==='terrain'&&!h.has('v')||h.get('layers').split(',').includes(e.dataset.layer));
     if(h.has('at'))M.locate(...h.get('at').split(',').map(Number));
+    const storyId=h.get('v')==='3'?+h.get('story'):P.stories.findIndex(a=>a[0]===[0,1,3,4,2,5][+h.get('story')]);
+    s.story=h.has('story')&&P.stories[storyId]?storyId:storyFor(s.t);
     schedule();
   }
   addEventListener('DOMContentLoaded',boot);
-  return {state:s,select,setTime,togglePlay,schedule};
+  return {state:s,select,setTime,togglePlay,schedule,cameraChanged,chronicle,area};
 })();

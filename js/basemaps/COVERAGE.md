@@ -1,18 +1,19 @@
 # Boundary coverage
 
-The table covers active catalogue entries from 800 to 1957. It counts each active entry once per year. It excludes the separate modern country ledger. These figures measure map availability. Historical accuracy requires individual source review.
+The table includes geographic and cultural shading alongside political boundaries. It covers active catalogue entries from 800 to 1957. It counts each active entry once per year. It excludes the separate modern country ledger. These figures measure map availability. Historical accuracy requires individual source review.
 
-Across 119,275 active entry and year combinations, 63,920 have mapped regions, up from 43,105. 259 of 329 entries have a mapped region for at least one year. [Sources and methods](SOURCES.md) · [Annual counts](coverage.csv)
+Across 182,983 active entry and year combinations, 128,562 have mapped regions. 558 of 628 entries have a mapped region for at least one year. [Sources and methods](SOURCES.md) · [Annual counts](coverage.csv)
 
 ## The original 83 gaps in 1508
 
-26 now have a dated Cliopatria match. The layer also covers entries already represented in the previous edition. Castile and Aragon use the common portion of their source intervals.
+27 now have a mapped match. The layer also covers entries already represented in the previous edition. Castile and Aragon use the common portion of their source intervals.
 
 | Catalogue entry | Source identity | Source years |
 |---|---|---|
 | Bavaria (duchy → electorate) | Duchy of Bavaria | 1507–1618 |
 | Bruneian Empire | Sultanate of Brunei | 1507–1511 |
 | County / Duchy of Savoy | Duchy of Savoy | 1502–1511 |
+| Diné (Navajo) | Navajo | 1500–1529 |
 | Duchy of Lorraine | Duchy of Lorraine | 1497–1518 |
 | Electorate of Saxony | Electorate of Saxony | 1492–1546 |
 | Funj Sultanate | Funj Sultanate | 1507–1518 |
@@ -39,7 +40,7 @@ Across 119,275 active entry and year combinations, 63,920 have mapped regions, u
 
 ## Representative locations in 1508
 
-For 57 entries, the checked layers lack a suitable outline for 1508. The second column gives a year to visit separately. A dash means there is no accepted outline in the atlas. This makes no claim about the availability of other historical evidence.
+For 56 entries, the checked layers lack a suitable outline for 1508. The second column gives a year to visit separately. A dash means there is no accepted outline in the atlas. This makes no claim about the availability of other historical evidence.
 
 | Catalogue entry | Nearest mapped year |
 |---|---|
@@ -57,7 +58,6 @@ For 57 entries, the checked layers lack a suitable outline for 1508. The second 
 | Charrúa peoples | 1492 |
 | Circassia (Adyghe confederation) | — |
 | County of Flanders | 1384 |
-| Diné (Navajo) | 1530 |
 | Duchy of Milan | 1501 |
 | Etowah chiefdom | — |
 | Guaraní peoples | — |
@@ -82,7 +82,7 @@ For 57 entries, the checked layers lack a suitable outline for 1508. The second 
 | Mapuche (Wallmapu) | 1492 |
 | Muisca Confederation | 1492 |
 | Muscogee (Creek) Confederacy | — |
-| Portuguese Brazil → Empire of Brazil | 1715 |
+| Portuguese Brazil → Empire of Brazil | 1600 |
 | Portuguese Mozambique | — |
 | Quimbaya chiefdoms | — |
 | Rapa Nui | — |
@@ -93,7 +93,7 @@ For 57 entries, the checked layers lack a suitable outline for 1508. The second 
 | Tairona chiefdoms | — |
 | Tlingit (Lingít) | — |
 | Tu’i Tonga Empire | — |
-| Tupi peoples | 900 |
+| Tupi peoples | 999 |
 | Wampanoag Confederacy | — |
 | Wanka (Huanca) lordships | 1492 |
 | Wendat Confederacy | — |

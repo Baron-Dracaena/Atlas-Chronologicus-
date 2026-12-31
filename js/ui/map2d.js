@@ -4,16 +4,17 @@ IMP.Map2D = (function(){
   const sphere={type:'Sphere'}, grid=d3.geoGraticule().step([15,15])();
   const clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
   let canvas,ctx,tip,projection,base,w,h,dpr,s,dirty=false,frame=0,last=0,hits=[],landPath;
-  let camera={lon:10,lat:17,z:1};
+  let camera={lon:48,lat:24,z:1};
   const pointers=new Map();
   const coords=e=>{const box=canvas.getBoundingClientRect();return [e.clientX-box.left,e.clientY-box.top]};
   const flat=()=>s.mapMode==='2d';
   function locate(lon,lat,z){
     if(![lon,lat,z].every(Number.isFinite))return;
     camera={lon:((lon+540)%360+360)%360-180,lat:clamp(lat,-90,90),z:clamp(z,.78,18)};
+    IMP.App?.cameraChanged();
     render();
   }
-  function reset(){locate(flat()?0:10,flat()?0:17,1)}
+  function reset(){locate(flat()?0:48,flat()?0:24,1)}
   function focus(item){
     if(!item)return;
     if(['city','event','people'].includes(item.kind))return locate(item.lng,item.lat,flat()?6:3.4);
@@ -102,7 +103,7 @@ IMP.Map2D = (function(){
     }
     if(s.grid)stroke(shape(grid),'#f8f3d84d',.65);
     const selected=p=>s.sel?.id===p.id&&s.sel.type===p.kind;
-    const regions=A.polities.filter(p=>A.polityActive(p,s.t)).map(item=>({item,ref:G.reference(item,s.t)}));
+    const regions=A.polities.filter(p=>(s.settings||!p.context)&&A.polityActive(p,s.t)).map(item=>({item,ref:G.reference(item,s.t)}));
     const markers=[];
     const areaOf=o=>o.ref?.area??o.item.area;
     if(s.areas){
@@ -117,22 +118,25 @@ IMP.Map2D = (function(){
         if((sel||z>1.9) && record.lat!=null) label([record.lng,record.lat],record.name,{kind:'territory',id:f.__key,n:record.name},sel?101:27);
         hits.push({path:p,item:{kind:'territory',id:f.__key,n:L.records[f.__key].name}});
       }
-      for(const {item,ref} of regions.sort((a,b)=>Number(selected(a.item))-Number(selected(b.item))||areaOf(b)-areaOf(a))){
+      for(const {item,ref} of regions.sort((a,b)=>Number(!!b.item.context)-Number(!!a.item.context)||Number(selected(a.item))-Number(selected(b.item))||areaOf(b)-areaOf(a))){
         if(ref?.point){
           markers.push({item,ll:ref.center});
           continue;
         }
         const p=shape(ref.display),sel=selected(item),dim=s.empire?item.power!==s.empire:s.sel?.type==='polity'&&!sel;
-        ctx.globalAlpha=dim? .11:sel? .85:ref.soft? .57:.53;
+        ctx.globalAlpha=dim? .11:sel? .85:item.context? .36:ref.soft? .47:.53;
         if(ref.soft){
-          const width=clamp(projection.scale()*Math.sqrt(ref.area)*.11,2,15);
-          ctx.save();ctx.filter='blur('+width*dpr+'px)';paint(p,ref.color);ctx.restore();
+          paint(p,ref.color);
+          ctx.globalAlpha=dim?.12:sel?1:item.context?.32:.68;
+          if(!item.context||sel)stroke(p,sel?'#792a19':'#634827',sel?2:.85,[2,3]);
         }else{
           paint(p,ref.color);ctx.globalAlpha=dim? .32:1;
           stroke(p,sel?'#792a19':'#50362199',sel?2.3:.85,item.peoples?[3,3]:[]);
         }
         ctx.globalAlpha=1;hits.push({path:p,item});
-        if(!dim&&(sel||Math.sqrt(ref?.area||item.area)*projection.scale()>18)){
+        if(item.context&&!sel&&!dim&&z>1.2&&Math.sqrt(ref.area)*projection.scale()>65)
+          label(ref.center,item.n,item,4);
+        if(!dim&&(!item.context||sel)&&(sel||Math.sqrt(ref?.area||item.area)*projection.scale()>18)){
           const ll=ref.center;
           label(ll,ref.name||G.shortName(item,s.t),item,sel?100:30+Math.min(30,ref.area*250));
         }
@@ -152,9 +156,9 @@ IMP.Map2D = (function(){
       if(!visible(ll))continue;
       const [x,y]=projection(ll),sel=selected(item),size=sel?7:z>=1.45?4.5:3.5;
       if(x<0||y<0||x>w||y>h)continue;
-      const diamond=new Path2D();
-      diamond.moveTo(x,y-size);diamond.lineTo(x+size,y);diamond.lineTo(x,y+size);diamond.lineTo(x-size,y);diamond.closePath();
-      paint(diamond,sel?'#a13921':'#263e55');stroke(diamond,'#fff8dc',1.4);
+      const pin=circle(x,y,size);
+      paint(pin,'#fff5d9');stroke(pin,sel?'#ab341d':'#344749',sel?2.6:1.55);
+      if(sel)paint(circle(x,y,3),'#ab341d');
       hits.push({x,y,item,dot:true});
       if(sel||z>=1.2||item.area>.008)label(ll,G.shortName(item,s.t),item,sel?100:20+Math.min(9,item.area*500),true);
     }
@@ -181,7 +185,7 @@ IMP.Map2D = (function(){
     }
     if(s.cities)for(const c of A.cities)if(A.cityActive(c,s.t))dot([c.lng,c.lat],c,c.n,selected(c)?98:12,'#163d39');
     const chosen=s.sel&&A.byId[s.sel.type+':'+s.sel.id];
-    if(s.tab==='americas')for(const e of A.americas){
+    if(['americas','asia'].includes(s.tab))for(const e of A[s.tab]){
       if(e!==chosen&&e.y===IMP.Chronos.yearOf(s.t)&&e.t<=s.t)dot([e.lng,e.lat],e,e.n,88,'#992017');
     }
     if(s.tab==='africa'&&s.areas)for(const p of IMP.Panels.peopleInView(s)){

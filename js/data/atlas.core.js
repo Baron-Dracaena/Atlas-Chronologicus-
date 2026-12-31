@@ -694,8 +694,8 @@ POLITIES.push(
 {id:'tonga_empire',n:'Tu’i Tonga Empire',cat:'samerica',s:950,e:1865,cap:'Mu’a',
  note:'A maritime chiefdom whose tribute network — borne by double-hulled kalia canoes — reached Fiji, Samoa and beyond; the langi royal tombs and the Ha’amonga trilithon remain. The line of the Tu’i Tonga ended in 1865, but the monarchy of Tonga descends from it: the one Pacific kingdom never colonised.',
  poly:[[[-176,-20.5],[-174.5,-20.8],[-174.7,-22],[-176.2,-21.7]]],lbl:[-175.3,-19.8],lz:1.4},
-{id:'rapa_nui',n:'Rapa Nui',cat:'samerica',s:800,e:1888,cap:'Orongo (ritual centre)',
- note:'The most isolated inhabited place on Earth, settled by Polynesian voyagers who raised nearly a thousand moai and produced rongorongo — a script still undeciphered. The old story of self-inflicted “ecocide” is propaganda worth dispelling: the society adapted to its deforested island and was destroyed from outside, by Peruvian slave raids (1862–63) and introduced disease. Chile annexed the island in 1888.',
+{id:'rapa_nui',n:'Rapa Nui',cat:'samerica',s:1200,e:1888,cap:'Orongo (ritual centre)',
+ note:'Polynesian voyagers settled Rapa Nui. Radiocarbon research at Anakena suggests settlement around 1200, though estimates differ. Generations of islanders carved moai and raised them on ceremonial platforms called ahu. Slave raids and introduced diseases devastated families in the nineteenth century. Chile annexed the island in 1888. The Rapanui community continues today.',
  poly:[[[-109.45,-27.05],[-109.2,-27.05],[-109.2,-27.2],[-109.45,-27.2]]],lbl:[-109.3,-26.6],lz:1.6}
 );
 

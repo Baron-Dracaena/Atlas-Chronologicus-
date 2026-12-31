@@ -55,7 +55,7 @@ canvas{width:100%;height:100%;position:absolute;touch-action:none;cursor:grab}ca
 #dSub,.lbl-k{color:var(--rust)}#dBadge{font-size:10px;color:var(--muted);white-space:nowrap}
 #dBody{display:grid;gap:17px;overflow-wrap:anywhere;line-height:1.55}
 .note,dialog p{font:clamp(17px,1.07vw,21px)/1.53 var(--serif);color:#38433c}
-#pages{padding:9px var(--pad);border-top:1px solid var(--rule)}#dots button{padding:8px 6px}#dots button:before{content:'';background:#cfcabb;width:7px;height:7px;border-radius:100%}#dots button[aria-current=true]:before{background:var(--rust);transform:scale(1.4)}
+#pages{padding:9px var(--pad);border-top:1px solid var(--rule)}
 .btn-wide,.chip-btn,.chips button,.related{border:1px solid #c4cbbb;color:var(--green);text-align:left}
 .btn-wide,.related{width:100%;padding:12px;font-size:14px}.related{border:none;border-bottom:1px solid var(--rule);border-radius:0;justify-content:space-between;padding:11px 0;font:17px var(--serif)}.related:after{content:'↗';color:var(--rust)}
 .card{background:#f1eddf;border-radius:6px;padding:14px}.card p,.meta{margin-top:5px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button,.chip-btn{font-size:13px;padding:6px 8px}.pill{display:inline-block;background:#d9e5df!important;color:var(--ink)!important;padding:3px 6px;letter-spacing:.04em;margin:3px}.list{padding-left:18px}.list li{margin:8px 0}.error,.warn{color:var(--rust)}
@@ -68,7 +68,7 @@ footer{background:#133d3c;color:var(--paper);padding:17px var(--pad) 20px;gap:1.
 footer select{font-size:13px;color:#f3ecdb;padding:5px 6px}footer option{color:var(--ink);background:var(--paper)}
 .track{min-width:0;flex:1}#moment{display:block;padding:1px 0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left;font:17px var(--serif)}#moment b{font:600 13px 'Segoe UI';color:var(--gold);margin-right:12px}
 #era{max-width:38%;color:var(--gold)}
-#ruler{height:43px;position:relative;margin:0 8px}#time{position:absolute;left:-8px;width:calc(100% + 16px);height:24px;top:6px;margin:0;cursor:pointer;appearance:none;background:transparent}
+#ruler{height:43px;position:relative;margin:0 14px}#time{position:absolute;left:-8px;width:calc(100% + 16px);height:24px;top:6px;margin:0;cursor:pointer;appearance:none;background:transparent}
 #time::-webkit-slider-runnable-track{height:3px;background:linear-gradient(to right,var(--gold) var(--progress),#71928b var(--progress))}
 #time::-webkit-slider-thumb{appearance:none;background:var(--gold);border-radius:50%;width:16px;height:16px;margin-top:-6px;box-shadow:0 0 0 4px #ffc76c33}
 #ticks i,#years span{position:absolute}#ticks i{width:1px;height:6px;top:6px;background:#e8e2ca77}#years span{transform:translateX(-50%);bottom:0;font-size:11px;color:#d2ded6;font-variant-numeric:tabular-nums}
@@ -176,3 +176,24 @@ header{position:sticky;top:0;background:var(--paper)}
 
 .af-intro,.af-place{font-size:14px;line-height:1.5;color:var(--green)}.af-intro{padding:10px 4px 15px;border-bottom:1px solid var(--rule)}.af-title{font:600 21px/1.18 var(--serif);margin:12px 0 4px;color:var(--rust)}
 #afRegion{width:100%;margin-top:9px;color:var(--green);padding:6px 9px;font-size:14px;border:1px solid var(--rule);border-radius:5px;background:var(--paper)}.legend .af-key:before{background:#4a407f;border-color:#4a407f;border-radius:50%}@media(max-width:800px){#afRegion{font-size:16px}}
+
+/* Regional timeline and illustrated reader */
+#art.world{aspect-ratio:2.05}
+#art.world:before{aspect-ratio:2;background-image:url(world-stories.png);background-size:201% 403%}
+#dots{display:block;min-width:0;width:100%;flex:1;padding:8px 4px;font-size:13px;text-overflow:ellipsis}
+.legend .locator:before{width:8px;height:8px;transform:none;border-radius:50%;border:1.6px solid #344749;background:#fff5d9}
+#timelineArea{display:block;width:132px;max-width:132px;font:600 12px/1.3 'Segoe UI',sans-serif;margin:0 auto;padding:4px 0;color:var(--gold);text-overflow:ellipsis}
+#timelineArea option{background:#123b39;color:#fff8de}
+@media(max-width:760px){
+  .date{min-width:0;flex:1;align-items:center;gap:4px}
+  #timelineArea{min-width:0;flex:1;margin:0;text-align:left}
+  #moment{white-space:normal;line-height:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+}
+@media(max-width:520px){#stamp{display:none}footer{grid-template-columns:minmax(0,1fr) auto}}
+@media(max-width:380px){
+  #timelineArea{font-size:11px}
+  #year{font-size:27px;width:2.45em}
+  .transport button{width:38px}
+  footer{column-gap:4px}
+  .region #region{width:92px}
+}

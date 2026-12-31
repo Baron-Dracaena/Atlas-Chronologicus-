@@ -6,7 +6,9 @@ An interactive world history atlas, from 800 to 6 March 1957. Turn the globe or 
 
 Try [1508 on the globe](https://baron-dracaena.github.io/Atlas-Chronologicus-/#t=1508.99&map=3d&at=10,25,1.6) or [1947 on the flat map](https://baron-dracaena.github.io/Atlas-Chronologicus-/#t=1947.99&map=2d).
 
-[Browse 127 events across the Americas](https://baron-dracaena.github.io/Atlas-Chronologicus-/#tab=americas&sel=event:am_copan_altar). Use the timeline arrows to move between them. The 79 newly sourced entries include a correction to the account of Palmares.
+[Explore 111 events across Asia](https://baron-dracaena.github.io/Atlas-Chronologicus-/#tab=asia). Zoom into a region to follow its timeline, or choose World by the year to keep a global sequence.
+
+[Browse 133 events across the Americas](https://baron-dracaena.github.io/Atlas-Chronologicus-/#tab=americas&sel=event:am_copan_altar). Use the timeline arrows to move between them. The collection includes archaeological evidence, political changes and cultural history.
 
 [Explore 263 histories in Peoples of Africa](https://baron-dracaena.github.io/Atlas-Chronologicus-/#tab=africa). Filter by region, look up alternate names, or follow the dated entries with the timeline arrows. The [source index](AFRICA-NOTES.md) explains how dates and map references were chosen.
 
@@ -15,14 +17,14 @@ Try [1508 on the globe](https://baron-dracaena.github.io/Atlas-Chronologicus-/#t
 | Record | Count |
 |---|---|
 | African community histories | 263 (215 on the timeline, 48 undated) |
-| Peoples and polities | 329 (259 have a mapped region for at least one year) |
+| Map entries | 628 (558 have a mapped region for at least one year, including 20 geographic groupings) |
 | Trade routes (including the slave trade) and voyages | 54 |
 | Cities | 120 |
-| Events | 305 |
+| Events | 370 |
 | Territories in the 1899–1957 ledger | 176 |
 | Imperial powers | 18 |
 
-There are also six illustrated stories and histories of both poles. The illustrations are contemporary AI-generated interpretations, not historical images.
+There are also 14 illustrated stories and histories of both poles. The illustrations are contemporary AI-generated interpretations, not historical images.
 
 ## Reading the map
 
@@ -33,8 +35,8 @@ Borders are reconstructions. Treat them as approximate, and open a region to see
 | 800–1898 | Dated outlines from Cliopatria where they exist, otherwise the latest earlier snapshot from Historical Basemaps. A snapshot can be decades older than the year shown. |
 | 1899 – 6 March 1957 | A ledger of who held each territory, to the day where known. It is drawn on modern country outlines, which often differ from the borders of the time. |
 
-- **Diamond:** a representative location. No suitable outline was found for that date.
-- **Soft shading:** a generalised region.
+- **Open circle:** a representative location. No suitable outline was found for that date.
+- **Regional shading** groups broad areas. Italic labels identify geographic context. Switch the layer off to hide it.
 - **Route lines:** schematic, not surveyed tracks.
 - **Relief, rivers, ice and ocean depth:** modern geography, for context only.
 

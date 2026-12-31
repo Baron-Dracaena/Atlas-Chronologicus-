@@ -20,8 +20,8 @@ for(let y=800;y<=1957;y++){
    const row=G.record(p,y);
    if(row){
      newCount++;all.add(p.id);
-     if(row.dataset){interval++;assert(row.from<=y&&row.to>=y)}
-     else{snapshot++;assert(base&&base<=y)}
+     if(row.dataset&&row.dataset!=='Historical Basemaps'){interval++;assert(row.from<=y&&row.to>=y)}
+     else{snapshot++;assert(base&&base<=y);if(row.dataset)assert.equal(row.from,base)}
      if(!seen.has(row)){
        seen.add(row);const ref=G.reference(p,y);
        assert(ref.center.every(Number.isFinite)&&ref.area>0&&ref.area<2,p.id+' '+y);
@@ -31,7 +31,7 @@ for(let y=800;y<=1957;y++){
      point++;const alt=G.closestYear(p,y);
      if(alt)assert(G.record(p,alt)&&alt>=p.s&&alt<=p.e);
    }
-   if(y===1508&&!prior){
+   if(y===1508&&!prior&&!p.windows){
      if(row)list.push([p.n,row.source,row.from+'–'+row.to]);
      else missing.push([p.n,G.closestYear(p,y)||'—']);
    }
@@ -44,13 +44,13 @@ if(process.argv.includes('--report')){
  const table=rows=>rows.sort((a,b)=>a[0].localeCompare(b[0],'en')).map(r=>'| '+r.join(' | ')+' |').join('\n');
  const md=`# Boundary coverage
 
-The table covers active catalogue entries from 800 to 1957. It counts each active entry once per year. It excludes the separate modern country ledger. These figures measure map availability. Historical accuracy requires individual source review.
+The table includes geographic and cultural shading alongside political boundaries. It covers active catalogue entries from 800 to 1957. It counts each active entry once per year. It excludes the separate modern country ledger. These figures measure map availability. Historical accuracy requires individual source review.
 
-Across ${active.toLocaleString('en')} active entry and year combinations, ${newCount.toLocaleString('en')} have mapped regions, up from ${old.toLocaleString('en')}. ${all.size} of ${A.polities.length} entries have a mapped region for at least one year. [Sources and methods](SOURCES.md) · [Annual counts](coverage.csv)
+Across ${active.toLocaleString('en')} active entry and year combinations, ${newCount.toLocaleString('en')} have mapped regions. ${all.size} of ${A.polities.length} entries have a mapped region for at least one year. [Sources and methods](SOURCES.md) · [Annual counts](coverage.csv)
 
 ## The original 83 gaps in 1508
 
-${list.length} now have a dated Cliopatria match. The layer also covers entries already represented in the previous edition. Castile and Aragon use the common portion of their source intervals.
+${list.length} now have a mapped match. The layer also covers entries already represented in the previous edition. Castile and Aragon use the common portion of their source intervals.
 
 | Catalogue entry | Source identity | Source years |
 |---|---|---|

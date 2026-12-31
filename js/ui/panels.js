@@ -15,7 +15,7 @@ IMP.Panels = (function () {
      would swap nodes under the pointer and swallow clicks (the Atlas.js
      'no DOM churn' rule). */
   function setHTML(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
-  const GROUP_ORDER = ['sahel', 'forest', 'central', 'east', 'south', 'nafrica', 'europe', 'steppe', 'easia', 'sasia', 'samerica', 'colonial'];
+  const GROUP_ORDER = ['sahel', 'forest', 'central', 'east', 'south', 'nafrica', 'europe', 'steppe', 'easia', 'sasia', 'samerica','pacific','colonial','settings'];
 
   /* ---------- shared formatters ---------- */
   function yrs(p) {
@@ -75,15 +75,19 @@ IMP.Panels = (function () {
 
   function polityRows(list, s, showGone) {
     let html = '';
-    GROUP_ORDER.forEach(cat => {
-      const items = list.filter(p => p.cat === cat);
+    const {lon,lat}=IMP.Map2D.camera;
+    const dist=p=>d3.geoDistance([lon,lat],[p.lbl.lng,p.lbl.lat]);
+    const distance=new Map(list.map(p=>[p,dist(p)]));
+    const order=Object.fromEntries(GROUP_ORDER.map(cat=>[cat,cat==='settings'?10:Math.min(...list.filter(p=>p.cat===cat).map(p=>distance.get(p)))]));
+    GROUP_ORDER.slice().sort((a,b)=>order[a]-order[b]).forEach(cat => {
+      const items = list.filter(p => p.cat === cat).sort((a,b)=>distance.get(a)-distance.get(b));
       if (!items.length) return;
       html += `<div class="grp-h"><span>${esc(A.CATN[cat])}</span><span>${items.length}</span></div>`;
       items.forEach(p => {
         const on = A.polityActive(p, s.t), nested = on && A.nestedAt(p, s.t);
         html += row({ act: 'sel', type: 'polity', id: p.id, sw: IMP.GlobeView.reference(p,s.t)?.color || p.color, swCls: p.peoples || nested ? 'ring' : '', nm: p.n,
           sub: nested ? 'overlapping region' : (p.superseded && (showGone || C.yearOf(s.t) >= 1880) ? 'see territorial record from 1899' : ''),
-          yrsTxt: p.s<=800 ? (p.e>=1957?'800–1957':'to '+p.e) : `${p.s}–${p.e>=1957?'1957':p.e}`,
+          yrsTxt: p.windows?'Maps · '+p.s+'–'+p.e:p.s<=800 ? (p.e>=1957?'800–1957':'to '+p.e) : `${p.s}–${p.e>=1957?'1957':p.e}`,
           cls: (s.sel && s.sel.type === 'polity' && s.sel.id === p.id ? 'sel ' : '') + (showGone && !on ? 'gone' : '') });
       });
     });
@@ -111,7 +115,7 @@ IMP.Panels = (function () {
 
   function head(sub, title, badge) { $('#dSub').textContent = sub; $('#dTitle').textContent = title; $('#dBadge').textContent = badge; }
 
-  const stories = [
+  const originalStories = [
     [0,800,'West Africa','Gold across the Sahara','Salt travelled south by camel. Gold moved north. Between the desert and the goldfields, merchants in Wagadu connected two worlds. Follow the caravan road to see how it shaped the fortunes of successive kingdoms.',['polity:ghana','route:car_w','polity:mali']],
     [1,1000,'North Atlantic','Beyond Greenland','A forge and the remains of timber and sod buildings survive at L’Anse aux Meadows. The archaeology places Norse crews in Newfoundland around the year 1000. The precise track of their voyages remains uncertain.',['event:lanse_aux_meadows','event:norse_1021','route:norse_vinland','polity:norse_greenland']],
     [3,1300,'Indian Ocean','Sailing by the seasons','Seasonal winds set the rhythm of trade on the Swahili coast. Merchants shipped ivory and gold through port towns such as Kilwa. Returning vessels brought cloth, beads and porcelain.',['polity:swahili','route:monsoon']],
@@ -129,8 +133,25 @@ IMP.Panels = (function () {
     ['Nature · Tree-ring dating','https://www.nature.com/articles/s41586-021-03972-8'],
     ['Cambridge · Leo III and Charlemagne','https://www.cambridge.org/core/books/abs/rome-in-the-eighth-century/leo-iii-and-charlemagne/1EDE30D7E0C9692921A84429065FEA19']
   ];
+  const features=[
+    [6,'java','Central Java','A pilgrimage in stone',['prambanan','laguna']],
+    [7,'am_cahokia','Mississippi Valley','Building a city from earth',['am_hidatsa']],
+    [8,'house','Baghdad','The algebra of everyday life',['sama','silk']],
+    [9,'quanz','Song China','From kiln to quay',['paper','type']],
+    [10,'maori','Pacific Ocean','Landfall in Aotearoa',['nan','waitangi']],
+    [11,'edo','Japan','One country, two capitals',['himeji','dejima']],
+    [12,'taj','Mughal India','A garden beside the Yamuna',['humay','lahore']],
+    [13,'am_rail','Mexico','From the plateau to the Gulf',['am_mexico_independence']]
+  ];
+  const stories=originalStories.map((a,i)=>[...a,['Africa','North America','Africa','Europe','South America','Africa'][i],sources[i]]);
+  for(const [art,id,place,title,related] of features){
+    const ev=A.byId['event:world_'+id];
+    const keys=['event:'+ev.id,...(ev.links||[]).map(k=>'polity:'+k),...related.map(k=>'event:'+(A.byId['event:'+k]?k:'world_'+k))];
+    stories.push([art,ev.y,place,title,ev.note,keys,A.region(ev.lng,ev.lat),ev.sources[0],ev.dating]);
+  }
+  stories.sort((a,b)=>a[1]-b[1]);
   function reference(i) {
-    const [title,url]=sources[i];
+    const [title,url]=Array.isArray(i)?i:sources[i];
     return '<a class="source" href="'+url+'" target="_blank" rel="noopener noreferrer">'+title+' ↗</a>';
   }
   function links(keys) {
@@ -142,8 +163,9 @@ IMP.Panels = (function () {
   }
   function overview(s){
     const [art,y,place,title,note,keys]=stories[s.story];
-    head(place, title, y===1000?'c. 1000':String(y));
-    $('#art').style.cssText=`--x:${art%2*100}%;--y:${Math.floor(art/2)*50}%`;
+    head(place, title, stories[s.story][8]||(y===1000?'c. 1000':String(y)));
+    $('#art').classList.toggle('world',art>=6);
+    $('#art').style.cssText=`--x:${art%2*100}%;--y:${art>=6?Math.floor((art-6)/2)*100/3:Math.floor(art/2)*50}%`;
     $('#art').setAttribute('aria-label','Illustration for '+title);
     return `<p class="note">${note}</p><button class="btn-wide brass" data-act="visit">Explore in ${y} →</button><div><div class="lbl-k">In this story</div>${links(keys)}</div>`;
   }
@@ -187,23 +209,37 @@ IMP.Panels = (function () {
     const indexed=p=>keep(p)&&[p.n,p.cap,p.y,p.arrow,p.place,p.dating,p.kind==="event"&&p.note,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.name,p.kind==="polity"&&IMP.GlobeView.record(p,t)?.source,...(p.ends||[]).map(e=>e.name)].filter(Boolean).some(match);
     const section=(title,items)=>items.length?`<div class="grp-h"><span>${title}</span><span>${items.length}</span></div>`+items.map(p=>row({act:'sel',type:p.kind,id:p.id,nm:p.n,sub:p.place,yrsTxt:p.dating||p.y,cls:s.sel?.type===p.kind&&s.sel.id===p.id?'sel':''})).join(''):'';
     let html='';
-    if(show('polity')||filter==='africa'){
+    if(!all&&filter==='all'&&IMP.App.area()==='World'){
+      // Give each part of the world a way in, even when it is behind the globe.
+      const active=A.polities.filter(p=>!p.context&&A.polityActive(p,t));
+      const visits=['North America','South America','Asia','Europe','Africa','Pacific'].map(region=>{
+        const within=active.filter(p=>(p.cat==='pacific'?'Pacific':A.region(p.lbl.lng,p.lbl.lat))===region);
+        if(!within.length)return '';
+        const item=within[Math.floor((y-800)/20)%within.length];
+        return item?row({act:'sel',type:'polity',id:item.id,nm:IMP.GlobeView.shortName(item,t),sub:region,sw:IMP.GlobeView.reference(item,t).color||item.color}):'';
+      }).join('');
+      if(visits)html+='<div class="grp-h"><span>Across the world · '+y+'</span></div>'+visits;
+    }
+    if(filter==='africa'||show('polity')&&(saved||q())){
       const people=peopleInView(s);
       if(filter==='africa'&&people.length){
         html+='<div class="af-intro">Dates refer to each story. '+(s.areas?'Violet pins mark places across '+(all?'all years.':'the selected year.'):'Turn on Peoples &amp; states to see history pins.')+'</div>';
         for(const region of IMP.AFRICA.regions)html+=section(region,people.filter(p=>p.region===region));
       }else html+=section('Peoples of Africa',people);
     }
-    if(show('polity')) html+=polityRows(A.polities.filter(p=>(all||A.polityActive(p,t))&&indexed(p)),s,all);
+
+    if(show('polity')) html+=polityRows(A.polities.filter(p=>(all||!p.context||s.settings)&&(all||A.polityActive(p,t))&&indexed(p)),s,all);
     if(show('route')) html+=routeRows(A.routes.filter(p=>(all||A.routeActive(p,t))&&indexed(p)),s,all);
+    if(filter==='asia') html+=section('Asia',A.asia.filter(p=>(all||p.y===y)&&indexed(p)));
     if(filter==='americas') html+=section('Americas',A.americas.filter(p=>(all||p.y===y)&&indexed(p)));
     if(show('event')) html+=section('Chronicle',A.events.filter(p=>(all||p.y===y)&&indexed(p)));
+    if(show('polity')&&all&&!saved&&!q())html+=section('Peoples of Africa',peopleInView(s));
     if(show('city')) html+=section('Places',A.cities.filter(p=>(all||A.cityActive(p,t))&&indexed(p)));
     if(show('territory')&&(all||y>=HANDOFF)) html+=territoryRows(s,all);
     if(show('power')&&(filter!=='all'||all)) html+=empireRows(s,'ALL');
     const list=$('#results');
     setHTML(list,html||`<div class="empty">${saved&&!q()?'Use the bookmark in a record to save it here.':'No matches in this selection.'}<button data-act="reset" class="btn-wide">Browse all entries</button></div>`);
-    $('#count').textContent=list.querySelectorAll('.row').length+' entries';
+    $('#count').textContent=new Set(Array.from(list.querySelectorAll('.row'),el=>el.dataset.type+':'+el.dataset.id)).size+' entries';
     $('#scope').textContent=all?'All years':'In '+y;
     $('#scope').setAttribute('aria-pressed',String(!all));
     $('#scope').title=all?'Show entries for '+y:'Include all years';
@@ -214,14 +250,31 @@ IMP.Panels = (function () {
   }
   function polityDossier(p, s) {
     const t = s.t, on = A.polityActive(p, t), nested = on && A.nestedAt(p, t);
+    if(p.windows){
+      const active=IMP.GlobeView.record(p,t),ref=on?IMP.GlobeView.reference(p,t):null;
+      head(p.context?'Regional geography':A.CATN[p.cat],p.n,on?'Mapped':'Other dates');
+      const nearest=ref&&A.events.filter(e=>Number.isFinite(e.lng))
+        .map(e=>[e,d3.geoDistance(ref.center,[e.lng,e.lat])]).filter(([,d])=>d<.34)
+        .sort(([a,x],[b,y])=>x-y+.002*(Math.abs(a.y-t)-Math.abs(b.y-t))).slice(0,3).map(([e])=>'event:'+e.id);
+      const note=p.context?'A broad geographic grouping. Many communities lived here, with different languages and political ties. The shaded edge is only a guide to the region.':
+        p.peoples?'The shading suggests a wider area associated with these communities. Its edges are approximate.':
+        'A reconstruction of political extent. Authority could vary considerably within this outline.';
+      return '<p class="note">'+note+'</p>'+
+        (active?'<div class="meta">'+esc(active.dataset)+' · '+(active.dataset==='Historical Basemaps'?'snapshot of '+active.from:active.from+'–'+active.to)+' · '+esc(active.source)+'</div>':'')+
+        '<div class="lbl-k">Available maps</div><div class="chips">'+p.windows.map(r=>'<button data-act="outline" data-id="'+p.id+'" data-t="'+r.from+'">'+r.from+(r.to!==r.from?'–'+r.to:'')+'</button>').join('')+'</div>'+
+        '<div class="meta">Dates show map coverage. They do not establish when a society began or ended.</div>'+
+        (nearest?.length?'<div class="lbl-k">Nearby histories across time</div>'+links(nearest):'')+
+        '<a class="source" target="_blank" rel="noopener" href="https://github.com/'+(p.windows[0].dataset==='Cliopatria'?'Seshat-Global-History-Databank/cliopatria':'aourednik/historical-basemaps')+'">'+p.windows[0].dataset+' ↗</a>';
+    }
     head(`${(A.CATN[p.cat] || '').toUpperCase()} · ${p.overlay ? 'LEDGER OVERLAY' : 'ATLAS CHRONOLOGICUS'}`, p.n, on ? (nested ? 'NESTED' : 'ON MAP') : 'NOT IN ' + C.yearOf(t));
     let h = `<div class="card dark"><div class="lbl-k"><span>${esc(yrs(p))}</span>${p.power ? empPill(p.power) : ''}</div>
       ${p.cap ? `<div class="meta">Capital · ${esc(p.cap)}</div>` : ''}</div>`;
     h += `<p class="note">${esc(p.note)}</p>`;
+    if(p.id==='rapa_nui')h+=reference(['Hunt & Lipo · Radiocarbon evidence','https://pubmed.ncbi.nlm.nih.gov/16527931/'])+reference(['ICOMOS · Rapa Nui','https://whc.unesco.org/archive/advisory_body_evaluation/715.pdf']);
     const relatedPeople=A.people.filter(x=>x.links?.includes(p.id));
     if(relatedPeople.length)h+='<div class="lbl-k">Peoples of Africa</div>'+links(relatedPeople.map(x=>'people:'+x.id));
     const ref=IMP.GlobeView.reference(p,t);
-    if(on&&ref)h+='<div class="meta">'+(ref.point?'◆ Representative location'+(ref.site?' · '+esc(ref.site):'')+'. No matching outline at this date.':(ref.soft?'Approximate region':'Boundary reference')+' · '+(ref.dataset?ref.dataset+' '+ref.from+'–'+ref.to:'Historical Basemaps '+IMP.GlobeView.yearAt(t))+(ref.source||ref.name?' · '+esc(ref.source||ref.name):''))+'</div>';
+    if(on&&ref)h+='<div class="meta">'+(ref.point?'○ Representative location'+(ref.site?' · '+esc(ref.site):'')+'. No matching outline at this date.':(ref.soft?'Approximate region':'Boundary reference')+' · '+(ref.dataset?ref.dataset+' '+ref.from+'–'+ref.to:'Historical Basemaps '+IMP.GlobeView.yearAt(t))+(ref.source||ref.name?' · '+esc(ref.source||ref.name):''))+'</div>';
     if(on&&ref.point){
       const y=IMP.GlobeView.closestYear(p,t);
       if(y)h+='<button class="btn-wide" data-act="outline" data-id="'+esc(p.id)+'" data-t="'+y+'">View mapped region in '+y+' →</button>';
@@ -268,14 +321,16 @@ IMP.Panels = (function () {
   function eventDossier(ev, s) {
     const isCurrent = C.yearOf(s.t) === ev.y;
     const regional = A.americas.includes(ev);
-    head(regional ? 'AMERICAS · CHRONICLE' : `${ev.src === 'ledger' ? 'LEDGER' : 'ATLAS'} · CHRONICLE EVENT`, ev.n, ev.dating || C.formatBound(ev.d));
+    head(regional ? 'AMERICAS · CHRONICLE' : A.asia.includes(ev)?'ASIA · CHRONICLE': `${ev.src === 'ledger' ? 'LEDGER' : 'ATLAS'} · CHRONICLE EVENT`, ev.n, ev.dating || C.formatBound(ev.d));
     let h = '';
     if (ev.place) h += '<div class="meta">Map reference · '+esc(ev.place)+'</div>';
+    if(ev.dating&&ev.id.startsWith('world_'))h+='<div class="meta">The timeline uses '+ev.y+' to locate this period.</div>';
     if (ev.note) h += '<p class="note">'+esc(ev.note)+'</p>';
     if (ev.sources?.length) h += `<div class="event-sources"><div class="lbl-k">Sources</div>${ev.sources.map(([label,url])=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`).join('')}</div>`;
     const linked = (ev.links || []).map(id => A.byId['polity:' + id]).filter(Boolean);
     if (linked.length) h += `<div><div class="lbl-k ivory">PEOPLES & PLACES IN THIS STORY</div><div class="chips">${linked.map(p => `<button data-act="sel" data-type="polity" data-id="${p.id}">${esc(p.n)}</button>`).join('')}</div></div>`;
-    const sequence = s.tab==='americas' && regional ? A.americas : A.events;
+    const current=IMP.App.chronicle();
+    const sequence=current.includes(ev)?current:A.events;
     const pos=sequence.indexOf(ev);
     h+='<div class="lbl-k">Also in the chronicle</div><div>'+links([sequence[pos-1],sequence[pos+1]].filter(Boolean).map(x=>'event:'+x.id))+'</div>';
     if (!isCurrent) h += `<div class="chips"><button data-act="time" data-t="${ev.t}">Travel to ${esc(ev.dating || C.formatBound(ev.d))} →</button></div>`;
@@ -367,7 +422,7 @@ IMP.Panels = (function () {
     else h = overview(s);
     const ref={'event:norse_1021':6,'event:rome_800':7,'event:st_albans':3,'event:lanse_aux_meadows':1,'route:r_qhapaq':4,'territory:288':5}[s.sel?.type+':'+s.sel?.id];
     if(ref!=null) h+=reference(ref);
-    if(!s.sel&&!s.empire&&!s.view) h+=reference(s.story);
+    if(!s.sel&&!s.empire&&!s.view) h+=reference(stories[s.story][7]);
     setHTML(body, h);
   }
 

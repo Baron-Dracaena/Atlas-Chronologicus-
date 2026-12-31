@@ -104,10 +104,10 @@ IMP.Audit = function (features) {
   for (const id of checked) {
     if (!A.byId['event:'+id]) add('error', 'Missing Americas event '+id);
   }
-  for (const ev of IMP.AMERICAS_EVENTS) {
+  for (const ev of IMP.AMERICAS_EVENTS.concat(WORLD_EVENTS)) {
     checkPts([ev.ll], ev.n, false);
     if (!ev.id || checked.has(ev.id) || A.byId['event:'+ev.id]?.n !== ev.n)
-      add('error', 'Duplicate or missing Americas ID '+ev.id);
+      add('error', 'Duplicate or missing event ID '+ev.id);
     checked.add(ev.id);
     if (!ev.place || !ev.note || !ev.sources?.length ||
         ev.sources.some(([label,url])=>!label || !/^https:\/\/[^\s]+$/.test(url)))
